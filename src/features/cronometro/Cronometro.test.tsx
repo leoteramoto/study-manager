@@ -102,6 +102,8 @@ async function esperarHeartbeatDesde(desde: number) {
  * Numa aba seguidora ninguém grava heartbeat: passe `comHeartbeat = false`.
  */
 async function passar(ms: number, passo = 20 * SEG, comHeartbeat = true) {
+  // O motor precisa já enxergar a sessão; senão ignora os ticks do primeiro passo.
+  if (comHeartbeat) await esperarHeartbeatDesde(-Infinity)
   for (let feito = 0; feito < ms; feito += passo) {
     const inicioDoPasso = Date.now()
     act(() => {
