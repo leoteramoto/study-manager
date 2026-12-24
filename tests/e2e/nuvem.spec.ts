@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  CHAVE_DRIVE,
   conectar,
   controlarDrive,
   lerDrive,
@@ -54,7 +55,7 @@ test('conectar envia na hora e mostra conta, último envio e "Em dia"', async ({
   const nomes = (await lerDrive(page)).arquivos.map((arquivo) => arquivo.meta.name)
   expect(nomes).toContain('Study Manager')
   expect(
-    nomes.filter((nome) => /^study-manager-backup-\d{4}-\d{2}-\d{2}\.json$/.test(nome)),
+    nomes.filter((nome) => /^study-manager-backup-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.json$/.test(nome)),
   ).toHaveLength(1)
 })
 
@@ -211,4 +212,82 @@ test('desconectar limpa o estado e não apaga nada no Drive', async ({ page }) =
   await expect(
     secaoDrive(page).getByRole('button', { name: 'Conectar ao Google Drive' }),
   ).toBeVisible()
+})
+
+test('dois aparelhos: juntar nos dois deixa os mesmos estudos, sem duplicar', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const nomear = async (pagina: Page, nome: string) => {
+    const campo = secaoDrive(pagina).getByLabel('Nome deste aparelho')
+    await campo.fill(nome)
+    await campo.press('Enter')
+    await secaoDrive(pagina).getByRole('button', { name: 'Fazer backup agora' }).click()
+    await expect(secaoDrive(pagina)).toContainText('Backup enviado para o Google Drive.')
+  }
+  const abrirConfirmacao = async (pagina: Page, nome: string) => {
+    await secaoDrive(pagina).getByRole('button', { name: 'Juntar com outro aparelho' }).click()
+    const lista = pagina.getByRole('dialog', { name: 'Juntar com outro aparelho' })
+    await expect(lista.getByRole('listitem')).toHaveCount(1)
+    await lista.getByRole('button', { name: new RegExp(`^Juntar com ${nome}`) }).click()
+  }
+  const juntar = async (pagina: Page, nome: string) => {
+    await abrirConfirmacao(pagina, nome)
+    const confirmacao = pagina.getByRole('alertdialog', { name: 'Juntar com este backup?' })
+    await expect(confirmacao).toContainText('Registros novos1')
+    const botao = confirmacao.getByRole('button', { name: 'Juntar dados' })
+    await expect(botao).toBeDisabled()
+    const download = pagina.waitForEvent('download')
+    await confirmacao.getByRole('button', { name: 'Baixar cópia dos dados atuais' }).click()
+    expect((await download).suggestedFilename()).toMatch(/^study-manager-antes-da-juncao-/)
+    await botao.click()
+    const sucesso = pagina.getByRole('alertdialog', { name: 'Dados juntados' })
+    await sucesso.getByRole('button', { name: 'Concluir' }).click()
+    await expect(sucesso).toBeHidden()
+    await expect(secaoDrive(pagina).getByTestId('situacao-nuvem')).toHaveText('Em dia.')
+  }
+  const conferirTotal = async (pagina: Page) => {
+    await pagina.getByRole('link', { name: 'Principal' }).first().click()
+    const linhas = pagina.getByRole('table').getByRole('row').filter({ hasText: 'Matemática-PF' })
+    await expect(linhas).toHaveCount(1)
+    await expect(linhas.getByRole('cell').nth(4)).toHaveText('90') // 45 + 45 min
+    await pagina.goto('./#/configuracoes')
+  }
+
+  // Cada aparelho cria o seu PF/Matemática e lança 45 min, sem saber do outro.
+  await prepararDados(page)
+  await conectar(page)
+  await nomear(page, 'Casa')
+  const outro = await navegadorVazioComDrive(browser, page, { baseURL })
+  const trabalho = outro.pagina
+  try {
+    await prepararDados(trabalho)
+    await conectar(trabalho)
+    await nomear(trabalho, 'Trabalho')
+
+    await juntar(trabalho, 'Casa')
+    await conferirTotal(trabalho)
+
+    // O "Drive" do teste fica em cada navegador: leva o do Trabalho para a Casa.
+    const drive = await trabalho.evaluate((chave) => localStorage.getItem(chave), CHAVE_DRIVE)
+    await page.evaluate(
+      ([chave, valor]) => {
+        localStorage.setItem(chave, valor ?? '')
+      },
+      [CHAVE_DRIVE, drive] as const,
+    )
+    await juntar(page, 'Trabalho')
+    await conferirTotal(page)
+
+    // Repetir não duplica.
+    await abrirConfirmacao(page, 'Trabalho')
+    await expect(page.getByRole('alertdialog', { name: 'Nada novo para juntar' })).toBeVisible()
+    const nomes = (await lerDrive(page)).arquivos.map((arquivo) => arquivo.meta.name)
+    expect(nomes.filter((nome) => nome.endsWith('-casa.json'))).toHaveLength(1)
+    expect(nomes.filter((nome) => nome.endsWith('-trabalho.json'))).toHaveLength(1)
+    expect(outro.proibidas).toEqual([])
+  } finally {
+    await outro.contexto.close()
+  }
 })
