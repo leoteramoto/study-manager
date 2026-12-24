@@ -4,16 +4,18 @@ import {
   existeSessaoAtiva,
   gerarBackup,
   gerarCopiaSeguranca,
+  juntarBackup,
   lerDadosAtuais,
   MENSAGEM_FALHA_COPIA,
   MENSAGEM_SESSAO_ATIVA,
+  preverJuncao,
   registrarBackupFeito,
   restaurarBackup,
   restaurarEmBancoNovo,
   validarBackup,
 } from './backupRepositorio'
 import { garantirConfiguracoesPadrao, obterConfiguracoes } from './configuracoesRepositorio'
-import { arquivarMateria, criarMateria } from './materiasRepositorio'
+import { arquivarMateria, criarMateria, editarMateria } from './materiasRepositorio'
 import { arquivarObjetivo, criarObjetivo } from './objetivosRepositorio'
 import { popularDadosDeTeste } from './seedDesenvolvimento'
 import type { SessaoAtiva } from './tipos'
@@ -222,5 +224,97 @@ describe('gerarCopiaSeguranca (RN33, passo 8)', () => {
   it('falha de leitura vira "Não foi possível copiar os dados atuais."', async () => {
     vi.spyOn(db.objetivos, 'toArray').mockRejectedValueOnce(new Error('disco'))
     await expect(gerarCopiaSeguranca(AGORA)).rejects.toThrow(MENSAGEM_FALHA_COPIA)
+  })
+})
+
+describe('junção com outro aparelho (RN54 a RN59)', () => {
+  /** Os dois partem dos mesmos dados; o outro lança um estudo e exclui outro. */
+  async function prepararOutro(): Promise<DadosBackup> {
+    await cenarioCompleto()
+    const outro = structuredClone(await lerDadosAtuais())
+    const [primeiro] = outro.registros.filter((r) => r.excluidoEm === null)
+    if (!primeiro) throw new Error('seed sem registros')
+    const depois = '2026-11-22T16:00:00.000Z'
+    outro.registros.push({ ...primeiro, id: crypto.randomUUID() })
+    Object.assign(primeiro, { excluidoEm: depois, atualizadoEm: depois })
+    return outro
+  }
+
+  it('prevê sem gravar; junta sem perder nada; repetir não muda nada', async () => {
+    const outro = await prepararOutro()
+    const antes = await lerDadosAtuais()
+    const esperado = { registrosNovos: 1, exclusoesRecebidas: 1, nadaMuda: false }
+    expect(await preverJuncao(outro)).toMatchObject(esperado)
+    expect(await lerDadosAtuais()).toEqual(antes)
+
+    const { resumo, totalRegistros } = await juntarBackup(outro)
+    expect(resumo).toMatchObject(esperado)
+    expect(totalRegistros).toBe(antes.registros.length + 1)
+    expect(await db.registros.count()).toBe(totalRegistros)
+    expect((await db.configuracoes.get('app'))?.metaMensalHoras).toBe(
+      antes.configuracoes.metaMensalHoras,
+    )
+    expect(await preverJuncao(outro)).toMatchObject({ nadaMuda: true })
+  })
+
+  it('estudo lançado depois da prévia também fica', async () => {
+    const outro = await prepararOutro()
+    await preverJuncao(outro)
+    const [algum] = await db.registros.toArray()
+    if (!algum) throw new Error('seed sem registros')
+    const id = crypto.randomUUID()
+    await db.registros.add({ ...algum, id })
+    await juntarBackup(outro)
+    expect(await db.registros.get(id)).toBeDefined()
+  })
+
+  it('sessão ativa bloqueia dentro da transação', async () => {
+    const outro = await prepararOutro()
+    const antes = await lerDadosAtuais()
+    await db.sessaoAtiva.add(sessaoEmAndamento(antes.materias[0]?.id ?? ''))
+    await expect(juntarBackup(outro)).rejects.toThrow(MENSAGEM_SESSAO_ATIVA)
+    expect(await lerDadosAtuais()).toEqual(antes)
+  })
+
+  it('falha no meio da gravação desfaz tudo', async () => {
+    const outro = await prepararOutro()
+    const antes = await lerDadosAtuais()
+    vi.spyOn(db.registros, 'bulkAdd').mockRejectedValueOnce(new Error('disco cheio'))
+    await expect(juntarBackup(outro)).rejects.toThrow('disco cheio')
+    expect(await lerDadosAtuais()).toEqual(antes)
+  })
+
+  it('resultado que não passa na conferência não é gravado', async () => {
+    const outro = await prepararOutro()
+    const antes = await lerDadosAtuais()
+    const [registro] = outro.registros.slice(-1)
+    if (registro) registro.materiaId = crypto.randomUUID() // aponta para o nada
+    await expect(juntarBackup(outro)).rejects.toThrow('não passou na conferência')
+    expect(await lerDadosAtuais()).toEqual(antes)
+  })
+
+  it('conflito de nomes: mensagem com a matéria a renomear e nada muda', async () => {
+    const outro = await prepararOutro()
+    const [uma, outra] = outro.materias.filter(
+      (m) => m.objetivoId === outro.materias[0]?.objetivoId,
+    )
+    if (!uma || !outra) throw new Error('seed sem matérias')
+    // Aqui, uma matéria ganha o nome que, no outro aparelho, já é de outra nova.
+    const nova = { ...outra, id: crypto.randomUUID(), nome: 'Estatística', codigo: '' }
+    nova.codigo = outra.codigo.replace(outra.nome, 'Estatística')
+    outro.materias.push(nova)
+    await editarMateria(uma.id, { nome: 'Estatística', descricao: '', cor: uma.cor })
+    const antes = await lerDadosAtuais()
+    await expect(juntarBackup(outro)).rejects.toThrow(
+      `Renomeie neste aparelho a matéria "Estatística`,
+    )
+    expect(await lerDadosAtuais()).toEqual(antes)
+  })
+
+  it('a cópia de antes da junção tem nome próprio e pode ser restaurada', async () => {
+    await cenarioCompleto()
+    const copia = await gerarCopiaSeguranca(AGORA, 'antesDaJuncao')
+    expect(copia.nome).toBe('study-manager-antes-da-juncao-2026-11-22-1200.json')
+    await expect(validarBackup(copia.conteudo)).resolves.toBeDefined()
   })
 })
