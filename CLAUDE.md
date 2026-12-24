@@ -54,16 +54,19 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 - Ao propor algo, separe o que é **requisito confirmado**, o que é **sugestão** e o que é **pendência**.
 - Não implemente itens das listas "Depois" ou "Fora de escopo" sem autorização.
 - Mantenha o README atualizado.
-- **Push ao fim de cada etapa:** depois do commit e com todas as verificações passando, rode `git push origin main`. Nunca use `--force` nem crie outra branch. Se o push falhar (rede, autenticação, rejeição), não tente contornar: mostre o erro e pare. Com o `gh` disponível, mostre também o resultado do CI do push (`gh run watch` ou `gh run list`).
+- **Nunca publicar sem o ok do usuário:** push ou merge na `main` publica o app. Trabalhe numa branch separada, abra um pull request para a `main` e entregue para teste. O merge só acontece depois do ok explícito dele para aquela mudança; aprovar o plano da fase não autoriza publicar.
+- **Push ao fim de cada etapa:** depois do commit e com todas as verificações passando, envie a branch de trabalho (`git push -u origin <branch>`), nunca a `main`. Nunca use `--force`. Se o push falhar (rede, autenticação, rejeição), não tente contornar: mostre o erro e pare. Confira também o resultado do CI pelo `gh`.
+- **Voltar à versão anterior:** antes de cada merge, anote no pull request o commit da `main` que está publicado. Para voltar, desfaça o merge com `git revert` num novo pull request, também com o ok dele.
 
 ## Autonomia
 Pode fazer **sem perguntar**:
 - Executar todas as etapas de um plano de fase já aprovado, em sequência, sem parar entre elas.
 - Corrigir erros de lint, tipos, formatação e testes que você mesmo causou.
 - Decisões técnicas pequenas (nomes, organização de arquivos, mensagens de erro, ajustes de teste sem afrouxar asserções). Registre cada uma em uma linha no relatório final.
-- Commit e push ao fim de cada etapa, só com a bateria completa passando, e conferir o CI pelo `gh`. Se o CI falhar, corrija e tente de novo (no máximo 2 vezes); depois disso, pare.
+- Commit e push na branch de trabalho ao fim de cada etapa (nunca na `main`), só com a bateria completa passando, e conferir o CI pelo `gh`. Se o CI falhar, corrija e tente de novo (no máximo 2 vezes); depois disso, pare.
 
 **Pare e pergunte** antes de:
+- Publicar: push ou merge na `main`.
 - Mudar regra de negócio, requisito confirmado ou a especificação além do que o plano previu.
 - Mudar o formato dos dados, a versão de qualquer banco ou o formato do backup.
 - Apagar ou sobrescrever dados do usuário, arquivos fora do projeto ou o histórico do git (force push, `reset --hard`, rebase em `main`).

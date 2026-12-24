@@ -180,6 +180,15 @@ Os dados ficam no navegador e são separados por endereço: o app em `https://<u
 
 Abra `https://<usuário>.github.io/study-manager/` no Chrome ou no Edge e use **Instalar app** (ícone na barra de endereço ou menu ⋮ → **Transmitir, salvar e compartilhar → Instalar página como app**). Um app instalado a partir do localhost é outro app, com outros dados: desinstale o antigo depois de migrar.
 
+### Versão de teste (Cloudflare Pages)
+
+Toda mudança passa por uma versão de teste antes de ser publicada. O Cloudflare Pages gera uma prévia para cada branch enviada, em `https://<branch>.study-manager-teste.pages.dev`, e o endereço aparece no pull request.
+
+- A versão de teste fica em outro endereço: começa vazia e não enxerga os dados do app principal. **Não use para estudar de verdade.**
+- Ela não tem `VITE_GOOGLE_CLIENT_ID`, então o Google Drive não existe nela e os backups reais não são tocados.
+- Quem tiver o link consegue abrir, mas cada navegador só vê os próprios dados.
+- Configuração do projeto no Cloudflare: branch de produção `main`, comando `npm run build`, saída `dist`, nenhuma variável de ambiente.
+
 ### Segurança no GitHub Pages
 
 - **Origem compartilhada:** todos os sites do Pages de uma mesma conta dividem a origem `https://<usuário>.github.io`. Banco do navegador, `localStorage` e a origem autorizada no Google valem para todos eles. **Não publique outro site no Pages desta conta:** qualquer outro app em `https://<usuário>.github.io/...` poderia ler e apagar os dados deste e usar a autorização do Google Drive. Se precisar publicar outro site, use um domínio próprio para um dos dois ou outra conta do GitHub.
