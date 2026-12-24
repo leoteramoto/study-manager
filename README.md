@@ -241,15 +241,33 @@ O app só pede o escopo `drive.file`: ele enxerga apenas a pasta e os arquivos q
 
 - Se o envio ficar pendente sem autorização do Google nesta aba (por exemplo, depois de reabrir o app), o cabeçalho mostra **Reconectar Google Drive**.
 - Se os dados deste navegador tiverem menos registros que o último backup no Drive (por exemplo, num navegador novo), o envio automático é suspenso para não sobrescrever o backup bom, e o cabeçalho mostra **Backup no Drive suspenso**. Nesse caso, restaure o backup do Drive ou, se for mesmo o que você quer, use **Fazer backup agora** e confirme.
-- **Restaurar do Google Drive** lista os backups da pasta, do mais recente para o mais antigo, com a data do envio e o resumo gravado no Drive (informação ainda não conferida). O backup escolhido passa pela mesma restauração do arquivo: conferência completa, resumo do arquivo conferido, cópia dos dados atuais antes de substituir e **Recarregar**. Com o Drive conectado, o próximo envio substitui o backup de hoje no Drive pelos dados restaurados.
+- **Restaurar do Google Drive** lista os backups da pasta, do mais recente para o mais antigo, com a data do envio e o resumo gravado no Drive (informação ainda não conferida). O backup escolhido passa pela mesma restauração do arquivo: conferência completa, resumo do arquivo conferido, cópia dos dados atuais antes de substituir e **Recarregar**. Com o Drive conectado, o próximo envio substitui o backup de hoje deste aparelho no Drive pelos dados restaurados.
 - O lembrete de backup considera também o último envio ao Drive.
-- **Use um aparelho só, ou restaure sempre antes de estudar no outro.** O app não junta dados de dois aparelhos (por exemplo, casa e trabalho). O Drive guarda um arquivo por dia, e cada envio grava nele os dados completos do aparelho que enviou: o último a enviar sobrescreve o arquivo do dia. A restauração **substitui tudo**, não junta. E a proteção contra envio com menos registros não percebe esse caso, porque cada aparelho compara com o próprio último envio. Se você lançar estudos nos dois aparelhos sem restaurar antes, os registros de um deles podem se perder (fica só a cópia baixada antes de restaurar). Antes de estudar no outro aparelho, use **Restaurar do Google Drive** com o backup mais recente.
-- **Quando envia:** ao confirmar uma sessão do cronômetro; ao lançar, editar ou excluir um estudo (inclusive registro do cronômetro); em **Conectar** e em **Fazer backup agora**. Ações seguidas são agrupadas: o envio sai 5 s depois da última. Mudanças de cadastro, planejamento e configurações vão no próximo envio. Há **um arquivo por dia** (`study-manager-backup-AAAA-MM-DD.json`), sobrescrito ao longo do dia; ficam os 30 dias mais recentes, e os mais antigos vão para a lixeira do Drive.
+- **Usa mais de um aparelho?** Veja [Juntar dados de dois aparelhos](#juntar-dados-de-dois-aparelhos). Cada aparelho tem o próprio arquivo no Drive e nunca altera o do outro.
+- **Quando envia:** ao confirmar uma sessão do cronômetro; ao lançar, editar ou excluir um estudo (inclusive registro do cronômetro); em **Conectar** e em **Fazer backup agora**. Ações seguidas são agrupadas: o envio sai 5 s depois da última. Mudanças de cadastro, planejamento e configurações vão no próximo envio. Há **um arquivo por dia e por aparelho** (`study-manager-backup-AAAA-MM-DD-casa.json`), sobrescrito ao longo do dia; ficam os 30 dias mais recentes de cada aparelho, e os mais antigos vão para a lixeira do Drive.
 - **Nada espera o Google:** confirmar, lançar, editar e excluir funcionam sempre, mesmo sem internet ou com o popup bloqueado. Nesses casos o envio fica pendente e sai depois (quando a conexão volta ou pelo **Reconectar Google Drive**).
 - **A autorização do Google fica só na memória da aba**, nunca no disco. Ao recarregar a página (F5, reabrir o app ou o Chrome descartar a aba), o próximo clique que envia abre um popup do Google, que normalmente pisca e fecha sozinho. Se o navegador bloquear o popup, libere popups para o site.
 - No console do navegador podem aparecer avisos "Cross-Origin-Opener-Policy policy would block the window.closed call", vindos do script do Google. São do próprio Google e não afetam o app.
 
 Para o recurso existir, o build precisa de um **ID do cliente OAuth** do Google, na variável `VITE_GOOGLE_CLIENT_ID`. Sem ela, a seção do Google Drive não aparece e o app funciona como antes.
+
+### Juntar dados de dois aparelhos
+
+O app não sincroniza sozinho, mas soma os estudos de dois aparelhos (por exemplo, casa e trabalho) quando você pede. **Juntar** soma; **Restaurar** substitui tudo.
+
+1. Nos dois aparelhos, conecte o mesmo Google Drive e dê um nome em **Nome deste aparelho** ("Casa", "Trabalho").
+2. No aparelho em que você estudou, confira se o envio está **Em dia**.
+3. No outro, vá a **Configurações → Google Drive → Juntar com outro aparelho**, escolha o aparelho e veja o que vai mudar.
+4. Clique em **Baixar cópia dos dados atuais** e depois em **Juntar dados**.
+5. Para os dois ficarem iguais, faça o mesmo no primeiro aparelho.
+
+Sem o Drive, use **Exportar backup** em um e **Backup → Juntar com um backup** no outro.
+
+- Nenhum registro se perde, e juntar de novo não duplica nada. Um registro excluído em um aparelho sai do outro também.
+- Se algo foi editado nos dois, vale a alteração mais recente. O mesmo objetivo ou matéria criado nos dois vira um só.
+- A meta e o planejamento continuam os deste aparelho; se estiverem vazios, vêm do backup. Fuso, som e notificações nunca mudam.
+- Um estudo lançado à mão nos dois aparelhos conta duas vezes: exclua um deles.
+- **Para desfazer:** restaure a cópia `study-manager-antes-da-juncao-….json` baixada no passo 4.
 
 ### Guia de configuração do Google Cloud (uma vez só)
 

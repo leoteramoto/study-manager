@@ -7,7 +7,7 @@
 ## O projeto
 O Study Manager é uma SPA/PWA local-first para planejar e controlar estudos de concurso. Ela substitui planilhas manuais. Não tem servidor nem login, e todos os dados ficam no IndexedDB do navegador, com backup em JSON. O uso principal é no computador; o celular vem depois.
 
-A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF11 e RN01–RN53 (RF11 e RN40–RN53: backup no Google Drive, Fase 7).
+A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF12 e RN01–RN61 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9).
 
 ## Stack
 React + TypeScript (strict) + Vite · Tailwind CSS + shadcn/ui · React Router · Dexie (IndexedDB) · Zod · date-fns + @date-fns/tz · vite-plugin-pwa · Vitest + Testing Library + fake-indexeddb · Playwright · ESLint + Prettier.
@@ -34,10 +34,10 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 2. **A virada do mês é um filtro de data no fuso configurado.** Não existe rotina que zere dados.
 3. **O tempo do cronômetro vem do relógio** (`acumuladoSeg + (agora − segmentoInicioEm)`), nunca da contagem de ticks. Heartbeat a cada 5 s; um intervalo maior que 30 s indica suspensão, e então a sessão é pausada no último heartbeat.
 4. **Nenhum registro de estudo é gravado sem confirmação explícita do usuário.**
-5. **Não existe exclusão física.** Objetivos e matérias são arquivados; registros recebem exclusão lógica (`excluidoEm`). A única exceção é a restauração de backup confirmada pelo usuário.
+5. **Não existe exclusão física.** Objetivos e matérias são arquivados; registros recebem exclusão lógica (`excluidoEm`). As únicas exceções são a restauração de backup e a junção (RN57, que unifica cadastros repetidos sem perder registros), confirmadas pelo usuário.
 6. A **sigla** do objetivo e o **objetivo** de uma matéria são imutáveis. O código `NomeDaMatéria-SIGLA` é único e é recalculado quando a matéria é renomeada.
 7. Registros do cronômetro podem ser excluídos, mas **não editados**. Só lançamentos manuais podem ser editados.
-8. Todo backup importado é dado não confiável: validar com Zod, conferir o checksum e a integridade referencial, e substituir tudo numa única transação.
+8. Todo backup importado é dado não confiável: validar com Zod, conferir o checksum e a integridade referencial, e substituir ou juntar tudo numa única transação.
 9. Somas sempre em segundos. A % é exibida sem casas decimais, mas calculada com precisão total.
 
 ## Convenções
@@ -48,7 +48,7 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 - Datas-hora gravadas em ISO UTC; datas de calendário em `YYYY-MM-DD`, calculadas no fuso configurado.
 
 ## Como trabalhar
-- **Fase atual: nenhuma.** A Fase 8 (publicação no GitHub Pages) foi concluída em 2026-11-25; o app está em https://leoteramoto.github.io/study-manager/. A Fase 9 ainda não foi escolhida nem aprovada (projeto pausado).
+- **Fase atual: 9** (juntar dados de dois aparelhos; plano aprovado em 2026-12-24). Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
 - Uma fase por vez (veja o plano na especificação). **O plano de cada fase precisa da aprovação do usuário**; aprovado, as etapas seguem as regras de "Autonomia" abaixo.
 - **Não invente regras de negócio** e não altere requisitos confirmados. Diante de ambiguidade, conflito ou caso não coberto, **pare e pergunte**.
 - Ao propor algo, separe o que é **requisito confirmado**, o que é **sugestão** e o que é **pendência**.
@@ -182,7 +182,17 @@ Pode fazer **sem perguntar**:
 - **Revogação sob a CSP (etapa 3, teste manual com o Google, preview do build de produção sob `/study-manager/` na porta 4173):** o "Desconectar" tinha o POST do GIS para `https://oauth2.googleapis.com/revoke` bloqueado (`connect-src`, `(blocked:csp)`), e o acesso continuava ativo. Entrou exatamente esse endereço (caminho, não o domínio) no `connect-src`, só com o Client ID; `verificar:dist-google` e `verificar:build-base` exigem a CSP exata. No "Conectar", o console só mostra avisos de COOP ("Cross-Origin-Opener-Policy policy would block the window.closed call") do `requestAccessToken` do GIS: ruído do Google, não violação de CSP. **Segundo teste, com o build novo:** revoke `POST` com status 200, sem violação, e o app voltou a desconectado. Logo depois, o app ainda aparecia em myaccount.google.com/connections: a remoção nessa lista do Google pode demorar; se persistir, o usuário remove à mão.
 - **Publicação (etapa 5):** repositório público, Pages com fonte GitHub Actions, variáveis `VITE_GOOGLE_CLIENT_ID` e `DEPLOY_PAGES=true`, origem `https://leoteramoto.github.io` no cliente OAuth (app do Google "Em teste"). O deploy roda só em push na `main` ou `workflow_dispatch` na `main`, nunca em pull request. O primeiro deploy (por `workflow_dispatch`, sem commit) falhou no `deploy-pages` ("Fetching artifact metadata failed", artefato `github-pages` não encontrado, ~1 s depois do upload) e passou com `gh run rerun --failed`: falha passageira do GitHub, nada mudou no código. Conferido por `curl`: CSP com o Google e o `/revoke`, `src`/`href` sob `/study-manager/`, manifest com `start_url`/`scope` `.`, service worker com escopo `/study-manager/`, sem destino falso; a raiz da conta dá 404. Teste do usuário na URL: abrir, instalar, conectar (suspensão da RN45 com o app vazio, como esperado), restaurar do Drive, fazer backup (em dia) e desconectar, tudo certo.
 
+## Decisões da Fase 9 (juntar dados de dois aparelhos)
+- **Aprovadas pelo usuário:** juntar só por clique; um arquivo por dia e por aparelho; meta e planejamento daqui (vazios, vêm do backup); cadastros repetidos unificados; cópia obrigatória antes de juntar; tudo numa branch com um pull request no fim.
+- **`domain/juncao.ts` é uma função pura** com duas propriedades testadas também com históricos aleatórios (`juncao.aleatorio.test.ts`): repetir não muda nada, e juntar nos dois lados dá os mesmos cadastros e registros. Mudou uma regra? Rode esse teste.
+- **Empates e `ordem`:** com o mesmo `atualizadoEm`, desempata pelo conteúdo; `ordem` e `ativo`, que a própria junção ajusta, ficam fora da comparação (valem a maior ordem e o arquivado), senão repetir a junção mudaria algo.
+- **Unificação:** fica a linha criada primeiro, inteira (inclusive se estiver arquivada). A linha repetida sai do banco.
+- **Validação dentro da transação** com `validarDados` (síncrona): um `await` do `crypto.subtle` encerraria a transação do IndexedDB.
+- **Sem recarregar depois de juntar:** as telas usam `liveQuery`. `useRestauracao` atende às duas ações (`substituir` | `juntar`).
+- **Marca `backupAparelho`:** a versão anterior do app não enxerga os arquivos novos. Se a Fase 9 for desfeita, "Restaurar do Google Drive" só listará os backups antigos; os novos continuam na pasta e podem ser baixados do Drive e restaurados por arquivo.
+- **Banco da nuvem continua na v1:** os campos `aparelhoId` e `nomeAparelho` não são indexados, e `obterEstadoNuvem` completa as linhas antigas.
+
 ## Pendências conhecidas
-- **Dois aparelhos (risco de perder registros):** o Drive guarda um arquivo por dia, sobrescrito pelo último aparelho que enviou, com os dados completos dele; a restauração substitui tudo (não junta); e a RN45 não ajuda, porque cada aparelho compara com a própria referência local (o número do Drive só é lido na primeira conexão). Registros lançados só num aparelho somem do arquivo do dia e se perdem ao restaurar no outro (sobra só a cópia baixada antes). Orientação atual (README): usar um aparelho só ou restaurar sempre antes de estudar no outro. Resolver exige mudar formato do backup e regras RN45–RN47: só com aprovação (candidata à Fase 9).
+- **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.
 - **"Reconectar" depois de desconectar e conectar em seguida (etapa 3):** com a revogação funcionando, o Google cancela a autorização inteira; um token pedido logo depois pode ser recusado (401) no envio seguinte, e o app mostra "Envio pendente" + "Reconectar" (comportamento da RN49, sem perda). Não confirmado pela Network; nada foi mudado.
 - **myaccount.google.com/connections** pode continuar listando o app por um tempo depois do "Desconectar"; se persistir, o usuário remove à mão.
