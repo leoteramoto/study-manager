@@ -5,6 +5,7 @@
 // estado ficam fora do domínio.
 import { z } from 'zod'
 import { type ResumoBackup, tamanhoBackupAceito } from './backup'
+import { normalizarNome } from './codigo'
 import { dataNoFuso, dataValida } from './tempo'
 
 // ---------------------------------------------------------------------------
@@ -33,7 +34,17 @@ export const MARGEM_EXPIRACAO_TOKEN_MS = 60 * 1000
 /** Marca gravada em `appProperties` (propriedades privadas do app no Drive). */
 export const CHAVE_MARCA = 'studyManager'
 export const MARCA_PASTA = 'pasta'
+/** Backups anteriores à Fase 9, sem a identificação do aparelho. */
 export const MARCA_BACKUP = 'backup'
+/**
+ * Backups com a identificação do aparelho (RN61). A marca é outra para que uma
+ * versão antiga do app, ainda aberta em outro aparelho, não os enxergue: ela
+ * sobrescreveria o arquivo do dia sem saber de quem ele é.
+ */
+export const MARCA_BACKUP_APARELHO = 'backupAparelho'
+
+/** Limite do nome do aparelho; cabe nos 124 bytes de cada `appProperties`. */
+export const TAMANHO_MAXIMO_NOME_APARELHO = 30
 
 export const MENSAGEM_SUSPENSAO =
   'Os dados deste navegador têm menos registros que o último backup no Drive. O envio automático foi suspenso para não sobrescrever o backup.'
@@ -47,9 +58,32 @@ export function diaDoBackupNuvem(agora: Date, fuso: string): string {
   return dataNoFuso(agora, fuso)
 }
 
-/** `study-manager-backup-YYYY-MM-DD.json`: um arquivo por dia (RN46). */
-export function nomeArquivoNuvem(dia: string): string {
-  return `study-manager-backup-${dia}.json`
+/** Este aparelho (na prática, este navegador) nos backups do Drive (RN60). */
+export interface Aparelho {
+  id: string
+  /** Nome dado pelo usuário ("Casa", "Trabalho"); `null` enquanto não houver. */
+  nome: string | null
+}
+
+/** Nome do aparelho pronto para gravar; vazio vira `null` (RN60). */
+export function normalizarNomeAparelho(texto: string): string | null {
+  const nome = normalizarNome(texto).slice(0, TAMANHO_MAXIMO_NOME_APARELHO).trim()
+  return nome === '' ? null : nome
+}
+
+/**
+ * `study-manager-backup-YYYY-MM-DD-casa.json`: um arquivo por dia e por
+ * aparelho (RN61). O nome é só para o usuário se achar na pasta: o app usa as
+ * marcas. Sem nome de aparelho, entra o começo do identificador.
+ */
+export function nomeArquivoNuvem(dia: string, aparelho: Aparelho): string {
+  const apelido = (aparelho.nome ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return `study-manager-backup-${dia}-${apelido || aparelho.id.slice(0, 8)}.json`
 }
 
 export const APP_PROPERTIES_PASTA: Readonly<Record<string, string>> = {
@@ -57,10 +91,17 @@ export const APP_PROPERTIES_PASTA: Readonly<Record<string, string>> = {
 }
 
 /** Marca e resumo gravados no arquivo do dia (RN46, RN47). Valores do Drive são texto. */
-export function appPropertiesDoBackup(dia: string, resumo: ResumoBackup): Record<string, string> {
+export function appPropertiesDoBackup(
+  dia: string,
+  resumo: ResumoBackup,
+  aparelho: Aparelho,
+): Record<string, string> {
   return {
-    [CHAVE_MARCA]: MARCA_BACKUP,
+    [CHAVE_MARCA]: MARCA_BACKUP_APARELHO,
     dia,
+    aparelho: aparelho.id,
+    // Vazio apaga um nome gravado antes: o Drive junta as propriedades.
+    nomeAparelho: aparelho.nome ?? '',
     exportadoEm: resumo.exportadoEm,
     objetivos: String(resumo.objetivos),
     materias: String(resumo.materias),
@@ -87,9 +128,10 @@ export function consultaPasta(): string {
   return `mimeType = '${MIME_PASTA}' and ${filtroMarca(MARCA_PASTA)} and trashed = false`
 }
 
-/** Backups do app dentro da pasta. */
+/** Backups do app dentro da pasta, com e sem a identificação do aparelho. */
 export function consultaBackups(pastaId: string): string {
-  return `'${escaparConsulta(pastaId)}' in parents and ${filtroMarca(MARCA_BACKUP)} and trashed = false`
+  const marcas = `(${filtroMarca(MARCA_BACKUP)} or ${filtroMarca(MARCA_BACKUP_APARELHO)})`
+  return `'${escaparConsulta(pastaId)}' in parents and ${marcas} and trashed = false`
 }
 
 // ---------------------------------------------------------------------------
@@ -243,15 +285,25 @@ export interface BackupNuvem {
   id: string
   nome: string
   dia: string
+  /** Aparelho que enviou; `null` nos backups anteriores à identificação. */
+  aparelhoId: string | null
+  nomeAparelho: string | null
   modificadoEm: string
   tamanhoBytes: number | null
   resumo: ResumoNuvem | null
 }
 
-const esquemaMarcaBackup = z.object({
-  [CHAVE_MARCA]: z.literal(MARCA_BACKUP),
-  dia: z.string().refine(dataValida),
-})
+const diaDoCalendario = z.string().refine(dataValida)
+
+const esquemaMarcaBackup = z.discriminatedUnion(CHAVE_MARCA, [
+  z.object({ [CHAVE_MARCA]: z.literal(MARCA_BACKUP), dia: diaDoCalendario }),
+  z.object({
+    [CHAVE_MARCA]: z.literal(MARCA_BACKUP_APARELHO),
+    dia: diaDoCalendario,
+    aparelho: z.uuid(),
+    nomeAparelho: z.string().max(TAMANHO_MAXIMO_NOME_APARELHO).optional(),
+  }),
+])
 
 const esquemaResumoNuvem = z
   .object({
@@ -285,6 +337,12 @@ export function interpretarBackupsDaPasta(arquivos: readonly ArquivoDrive[]): Ba
       id: arquivo.id,
       nome: arquivo.name,
       dia: marca.data.dia,
+      ...('aparelho' in marca.data
+        ? {
+            aparelhoId: marca.data.aparelho,
+            nomeAparelho: normalizarNomeAparelho(marca.data.nomeAparelho ?? ''),
+          }
+        : { aparelhoId: null, nomeAparelho: null }),
       modificadoEm: arquivo.modifiedTime,
       tamanhoBytes: arquivo.size ?? null,
       resumo: resumo.success ? resumo.data : null,
@@ -293,18 +351,35 @@ export function interpretarBackupsDaPasta(arquivos: readonly ArquivoDrive[]): Ba
   return backups.sort(compararBackups)
 }
 
-/** Arquivo do dia a sobrescrever (o mais recente daquele dia), se existir. */
-export function backupDoDia(backups: readonly BackupNuvem[], dia: string): BackupNuvem | null {
-  return [...backups].sort(compararBackups).find((backup) => backup.dia === dia) ?? null
+/**
+ * Arquivo do dia a sobrescrever: só o **deste aparelho** (RN61). O de outro
+ * aparelho e o anterior à identificação nunca são sobrescritos.
+ */
+export function backupDoDia(
+  backups: readonly BackupNuvem[],
+  dia: string,
+  aparelhoId: string,
+): BackupNuvem | null {
+  return (
+    [...backups]
+      .sort(compararBackups)
+      .find((backup) => backup.dia === dia && backup.aparelhoId === aparelhoId) ?? null
+  )
 }
 
-/** Backups além dos `dias` dias mais recentes: vão para a lixeira (RN46). */
+/**
+ * Backups **deste aparelho** além dos `dias` dias mais recentes: vão para a
+ * lixeira (RN46, RN61). Os de outros aparelhos ficam: um aparelho parado há
+ * meses pode ter registros que ainda não foram juntados.
+ */
 export function backupsParaLixeira(
-  backups: readonly BackupNuvem[],
+  todos: readonly BackupNuvem[],
+  aparelhoId: string,
   dias: number = DIAS_RETENCAO_NUVEM,
   /** Dia recém-enviado, que conta mesmo que ainda não esteja na lista. */
   diaEnviado: string | null = null,
 ): BackupNuvem[] {
+  const backups = todos.filter((backup) => backup.aparelhoId === aparelhoId)
   const todosOsDias = new Set(backups.map((backup) => backup.dia))
   if (diaEnviado !== null) todosOsDias.add(diaEnviado)
   const diasMantidos = new Set([...todosOsDias].sort().reverse().slice(0, dias))
@@ -313,12 +388,35 @@ export function backupsParaLixeira(
 
 /**
  * Contagem de referência do RN45 lida do Drive ao conectar: a quantidade de
- * registros do backup **mais recente**. Se ela faltar ou for inválida, não há
+ * registros do backup **mais recente deste aparelho**. Sem nenhum dele (aparelho
+ * novo), vale o mais recente de todos. Se ela faltar ou for inválida, não há
  * referência (não se procura em backups mais antigos).
  */
-export function referenciaDoDrive(backups: readonly BackupNuvem[]): number | null {
-  const maisRecente = [...backups].sort(compararBackups)[0]
-  return maisRecente?.resumo?.registros ?? null
+export function referenciaDoDrive(
+  backups: readonly BackupNuvem[],
+  aparelhoId: string,
+): number | null {
+  const ordenados = [...backups].sort(compararBackups)
+  const escolhido = ordenados.find((backup) => backup.aparelhoId === aparelhoId) ?? ordenados[0]
+  return escolhido?.resumo?.registros ?? null
+}
+
+/**
+ * Backups oferecidos em "Juntar" (RN54): o mais recente de cada **outro**
+ * aparelho, do mais recente para o mais antigo. Os backups anteriores à
+ * identificação contam como um aparelho só, porque não se sabe de qual são.
+ */
+export function backupsParaJuntar(
+  backups: readonly BackupNuvem[],
+  aparelhoId: string | null,
+): BackupNuvem[] {
+  const vistos = new Set<string | null>()
+  return [...backups].sort(compararBackups).filter((backup) => {
+    if (backup.aparelhoId !== null && backup.aparelhoId === aparelhoId) return false
+    if (vistos.has(backup.aparelhoId)) return false
+    vistos.add(backup.aparelhoId)
+    return true
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -354,6 +452,9 @@ export interface EstadoNuvem {
   mensagemErro: string | null
   motivoErro: MotivoErroNuvem | null
   registrosUltimoEnvio: number | null
+  /** Identificador deste aparelho (RN60); `null` até a primeira conexão. */
+  aparelhoId: string | null
+  nomeAparelho: string | null
 }
 
 export function estadoInicialNuvem(): EstadoNuvem {
@@ -368,6 +469,8 @@ export function estadoInicialNuvem(): EstadoNuvem {
     mensagemErro: null,
     motivoErro: null,
     registrosUltimoEnvio: null,
+    aparelhoId: null,
+    nomeAparelho: null,
   }
 }
 
@@ -395,9 +498,25 @@ export function aoConectar(estado: EstadoNuvem, dados: DadosConexao): EstadoNuve
   }
 }
 
-/** "Desconectar": limpa todo o estado local (nada é apagado no Drive). */
-export function aoDesconectar(): EstadoNuvem {
-  return estadoInicialNuvem()
+/**
+ * "Desconectar": limpa o estado local (nada é apagado no Drive). Só fica a
+ * identificação do aparelho (RN60): sem ela, a próxima conexão pareceria outro
+ * aparelho, com outro arquivo por dia.
+ */
+export function aoDesconectar(estado: EstadoNuvem): EstadoNuvem {
+  const { aparelhoId, nomeAparelho } = estado
+  return { ...estadoInicialNuvem(), aparelhoId, nomeAparelho }
+}
+
+/** Identifica o aparelho na primeira vez; depois, o identificador não muda. */
+export function aoIdentificarAparelho(estado: EstadoNuvem, novoId: string): EstadoNuvem {
+  return estado.aparelhoId === null ? { ...estado, aparelhoId: novoId } : estado
+}
+
+/** Nome dado pelo usuário. Vai para o Drive no próximo envio (RN60). */
+export function aoNomearAparelho(estado: EstadoNuvem, nome: string): EstadoNuvem {
+  const nomeAparelho = normalizarNomeAparelho(nome)
+  return nomeAparelho === estado.nomeAparelho ? estado : { ...estado, nomeAparelho }
 }
 
 /**
@@ -457,7 +576,7 @@ export function aoFalhar(estado: EstadoNuvem, mensagem: string): EstadoNuvem {
 }
 
 /**
- * Restauração bem-sucedida (de arquivo ou do Drive): a referência passa a ser
+ * Restauração ou junção bem-sucedida (de arquivo ou do Drive): a referência passa a ser
  * a dos dados restaurados. Conectado, os dados restaurados ainda não estão no
  * Drive, então fica `pendente` e qualquer erro (inclusive a suspensão) sai.
  */

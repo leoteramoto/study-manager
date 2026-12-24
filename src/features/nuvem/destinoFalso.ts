@@ -157,6 +157,7 @@ export class DestinoFalso implements DestinoBackupNuvem {
         existente.conteudo = dados.conteudo
         existente.meta = {
           ...existente.meta,
+          name: dados.nome, // como o PATCH de verdade
           appProperties: dados.appProperties,
           modifiedTime: this.carimbo(),
           size: dados.conteudo.length,

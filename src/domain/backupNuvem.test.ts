@@ -6,12 +6,15 @@ import {
   aoEnviar,
   aoFalhar,
   aoGatilho,
+  aoIdentificarAparelho,
+  aoNomearAparelho,
   aoRestaurar,
   aoSuspender,
   APP_PROPERTIES_PASTA,
   appPropertiesDoBackup,
   type ArquivoDrive,
   backupDoDia,
+  backupsParaJuntar,
   type BackupNuvem,
   backupsParaLixeira,
   consultaBackups,
@@ -34,12 +37,15 @@ import {
   MIME_BACKUP,
   MIME_PASTA,
   nomeArquivoNuvem,
+  normalizarNomeAparelho,
+  TAMANHO_MAXIMO_NOME_APARELHO,
   referenciaDoDrive,
   tamanhoNuvemAceito,
   tokenValido,
   ultimoBackupConsiderado,
   urlSessaoUploadValida,
 } from './backupNuvem'
+import { ESTE_APARELHO, OUTRO_APARELHO } from '@/test/aparelho'
 
 const AGORA = new Date('2026-11-23T15:00:00.000Z')
 
@@ -60,11 +66,11 @@ function arquivoBackup(
 ): ArquivoDrive {
   return {
     id,
-    name: nomeArquivoNuvem(dia),
+    name: nomeArquivoNuvem(dia, ESTE_APARELHO),
     mimeType: MIME_BACKUP,
     modifiedTime: `${dia}T12:00:00.000Z`,
     size: 1000,
-    appProperties: appPropertiesDoBackup(dia, resumo),
+    appProperties: appPropertiesDoBackup(dia, resumo, ESTE_APARELHO),
     ...extra,
   }
 }
@@ -72,8 +78,10 @@ function arquivoBackup(
 function backup(id: string, dia: string, extra: Partial<BackupNuvem> = {}): BackupNuvem {
   return {
     id,
-    nome: nomeArquivoNuvem(dia),
+    nome: nomeArquivoNuvem(dia, ESTE_APARELHO),
     dia,
+    aparelhoId: ESTE_APARELHO.id,
+    nomeAparelho: ESTE_APARELHO.nome,
     modificadoEm: `${dia}T12:00:00.000Z`,
     tamanhoBytes: 1000,
     resumo: null,
@@ -99,14 +107,23 @@ describe('nomes e marcas', () => {
     expect(diaDoBackupNuvem(madrugada, 'UTC')).toBe('2026-11-24')
   })
 
-  it('gera um nome por dia', () => {
-    expect(nomeArquivoNuvem('2026-11-23')).toBe('study-manager-backup-2026-11-23.json')
+  it('gera um nome por dia e por aparelho', () => {
+    const nome = (texto: string | null) =>
+      nomeArquivoNuvem('2026-11-23', { id: ESTE_APARELHO.id, nome: texto })
+    expect(nome('Casa')).toBe('study-manager-backup-2026-11-23-casa.json')
+    expect(nome('  Computador do Escritório/2 ')).toBe(
+      'study-manager-backup-2026-11-23-computador-do-escritorio-2.json',
+    )
+    expect(nome(null)).toBe('study-manager-backup-2026-11-23-aaaaaaaa.json')
+    expect(nome('🏠')).toBe('study-manager-backup-2026-11-23-aaaaaaaa.json')
   })
 
   it('grava a marca e o resumo como texto', () => {
-    expect(appPropertiesDoBackup('2026-11-23', RESUMO)).toEqual({
-      studyManager: 'backup',
+    expect(appPropertiesDoBackup('2026-11-23', RESUMO, ESTE_APARELHO)).toEqual({
+      studyManager: 'backupAparelho',
       dia: '2026-11-23',
+      aparelho: ESTE_APARELHO.id,
+      nomeAparelho: 'Casa',
       exportadoEm: '2026-11-23T15:00:00.000Z',
       objetivos: '2',
       materias: '5',
@@ -117,7 +134,10 @@ describe('nomes e marcas', () => {
   })
 
   it('cada propriedade cabe no limite de 124 bytes do Drive', () => {
-    for (const [chave, valor] of Object.entries(appPropertiesDoBackup('2026-11-23', RESUMO))) {
+    const nome = normalizarNomeAparelho('€'.repeat(50))
+    expect(nome).toHaveLength(TAMANHO_MAXIMO_NOME_APARELHO)
+    const marcas = appPropertiesDoBackup('2026-11-23', RESUMO, { id: ESTE_APARELHO.id, nome })
+    for (const [chave, valor] of Object.entries(marcas)) {
       expect(new TextEncoder().encode(chave + valor).length).toBeLessThanOrEqual(124)
     }
   })
@@ -136,7 +156,7 @@ describe('consultas', () => {
 
   it('procura os backups dentro da pasta', () => {
     expect(consultaBackups("abc'1")).toBe(
-      "'abc\\'1' in parents and appProperties has { key='studyManager' and value='backup' } and trashed = false",
+      "'abc\\'1' in parents and (appProperties has { key='studyManager' and value='backup' } or appProperties has { key='studyManager' and value='backupAparelho' }) and trashed = false",
     )
   })
 })
@@ -328,8 +348,10 @@ describe('backups da pasta', () => {
     const [primeiro] = interpretarBackupsDaPasta([arquivoBackup('a', '2026-11-23')])
     expect(primeiro).toEqual({
       id: 'a',
-      nome: 'study-manager-backup-2026-11-23.json',
+      nome: 'study-manager-backup-2026-11-23-casa.json',
       dia: '2026-11-23',
+      aparelhoId: ESTE_APARELHO.id,
+      nomeAparelho: 'Casa',
       modificadoEm: '2026-11-23T12:00:00.000Z',
       tamanhoBytes: 1000,
       resumo: {
@@ -352,7 +374,7 @@ describe('backups da pasta', () => {
     ['campo faltando', { materias: undefined }],
   ])('resumo inválido (%s) vira null, mas o backup continua na lista', (_caso, mudanca) => {
     const props: Record<string, string | undefined> = {
-      ...appPropertiesDoBackup('2026-11-23', RESUMO),
+      ...appPropertiesDoBackup('2026-11-23', RESUMO, ESTE_APARELHO),
       ...mudanca,
     }
     const limpas = Object.fromEntries(
@@ -378,8 +400,74 @@ describe('backups da pasta', () => {
       backup('hoje-velho', '2026-11-23', { modificadoEm: '2026-11-23T08:00:00.000Z' }),
       backup('hoje', '2026-11-23', { modificadoEm: '2026-11-23T09:00:00.000Z' }),
     ]
-    expect(backupDoDia(lista, '2026-11-23')?.id).toBe('hoje')
-    expect(backupDoDia(lista, '2026-11-24')).toBeNull()
+    expect(backupDoDia(lista, '2026-11-23', ESTE_APARELHO.id)?.id).toBe('hoje')
+    expect(backupDoDia(lista, '2026-11-24', ESTE_APARELHO.id)).toBeNull()
+  })
+})
+
+describe('um arquivo por aparelho (RN61)', () => {
+  const doOutro = { aparelhoId: OUTRO_APARELHO.id, nomeAparelho: OUTRO_APARELHO.nome }
+  const semAparelho = { aparelhoId: null, nomeAparelho: null }
+
+  it('lê o aparelho das marcas; backup antigo fica sem aparelho; marca inválida sai', () => {
+    const marcas = appPropertiesDoBackup('2026-11-23', RESUMO, OUTRO_APARELHO)
+    const lidos = interpretarBackupsDaPasta([
+      { ...arquivoBackup('a', '2026-11-23'), appProperties: marcas },
+      {
+        ...arquivoBackup('b', '2026-11-22'),
+        appProperties: { studyManager: 'backup', dia: '2026-11-22' },
+      },
+      { ...arquivoBackup('c', '2026-11-21'), appProperties: { ...marcas, aparelho: 'x' } },
+      {
+        ...arquivoBackup('d', '2026-11-20'),
+        appProperties: { ...marcas, dia: '2026-11-20', nomeAparelho: '' },
+      },
+    ])
+    expect(lidos).toMatchObject([
+      { id: 'a', ...doOutro },
+      { id: 'b', ...semAparelho },
+      { id: 'd', aparelhoId: OUTRO_APARELHO.id, nomeAparelho: null },
+    ])
+  })
+
+  it('nunca sobrescreve o arquivo do dia de outro aparelho nem o antigo', () => {
+    const lista = [backup('a', '2026-11-23', doOutro), backup('b', '2026-11-23', semAparelho)]
+    expect(backupDoDia(lista, '2026-11-23', ESTE_APARELHO.id)).toBeNull()
+  })
+
+  it('a limpeza não toca nos arquivos dos outros', () => {
+    const lista = [
+      backup('meu-novo', '2026-11-23'),
+      backup('meu-velho', '2026-11-22'),
+      backup('outro', '2026-01-01', doOutro),
+      backup('antigo', '2026-01-01', semAparelho),
+    ]
+    expect(backupsParaLixeira(lista, ESTE_APARELHO.id, 1).map((b) => b.id)).toEqual(['meu-velho'])
+  })
+
+  it('a referência é a deste aparelho; sem nenhum backup dele, a mais recente de todas', () => {
+    const com = (registros: number) => ({ resumo: { ...RESUMO, registros } })
+    const lista = [
+      backup('meu', '2026-11-20', com(10)),
+      backup('outro', '2026-11-23', { ...doOutro, ...com(90) }),
+    ]
+    expect(referenciaDoDrive(lista, ESTE_APARELHO.id)).toBe(10)
+    expect(referenciaDoDrive(lista, 'cccccccc-3333-4333-8333-333333333333')).toBe(90)
+  })
+
+  it('para juntar: o mais recente de cada outro aparelho', () => {
+    const lista = [
+      backup('meu', '2026-11-24'),
+      backup('outro-velho', '2026-11-20', doOutro),
+      backup('outro-novo', '2026-11-22', doOutro),
+      backup('antigo-novo', '2026-11-23', semAparelho),
+      backup('antigo-velho', '2026-11-19', semAparelho),
+    ]
+    expect(backupsParaJuntar(lista, ESTE_APARELHO.id).map((b) => b.id)).toEqual([
+      'antigo-novo',
+      'outro-novo',
+    ])
+    expect(backupsParaJuntar(lista, null).map((b) => b.id)).toContain('meu')
   })
 })
 
@@ -392,30 +480,35 @@ describe('retenção (RN46)', () => {
   }
 
   it('com 30 dias, nada vai para a lixeira', () => {
-    expect(backupsParaLixeira(dias(30))).toEqual([])
+    expect(backupsParaLixeira(dias(30), ESTE_APARELHO.id)).toEqual([])
   })
 
   it('no 31º dia, o mais antigo vai para a lixeira', () => {
-    expect(backupsParaLixeira(dias(31)).map((b) => b.id)).toEqual(['d1'])
+    expect(backupsParaLixeira(dias(31), ESTE_APARELHO.id).map((b) => b.id)).toEqual(['d1'])
   })
 
   it('conta dias distintos: duplicados do mesmo dia ficam juntos', () => {
     const lista = [...dias(30), backup('d30-copia', '2026-10-30')]
-    expect(backupsParaLixeira(lista)).toEqual([])
+    expect(backupsParaLixeira(lista, ESTE_APARELHO.id)).toEqual([])
     const comAntigo = [backup('velho-a', '2026-09-01'), backup('velho-b', '2026-09-01'), ...lista]
-    expect(backupsParaLixeira(comAntigo).map((b) => b.id)).toEqual(['velho-a', 'velho-b'])
+    expect(backupsParaLixeira(comAntigo, ESTE_APARELHO.id).map((b) => b.id)).toEqual([
+      'velho-a',
+      'velho-b',
+    ])
   })
 
   it('conta o dia recém-enviado, mesmo fora da lista', () => {
     // 30 dias na lista + o dia enviado = 31: o mais antigo sai.
-    expect(backupsParaLixeira(dias(30), 30, '2026-11-15').map((b) => b.id)).toEqual(['d1'])
+    expect(
+      backupsParaLixeira(dias(30), ESTE_APARELHO.id, 30, '2026-11-15').map((b) => b.id),
+    ).toEqual(['d1'])
     // O dia enviado já na lista não conta duas vezes.
-    expect(backupsParaLixeira(dias(30), 30, '2026-10-30')).toEqual([])
+    expect(backupsParaLixeira(dias(30), ESTE_APARELHO.id, 30, '2026-10-30')).toEqual([])
   })
 
   it('aceita outro limite e lista vazia', () => {
-    expect(backupsParaLixeira(dias(3), 1).map((b) => b.id)).toEqual(['d1', 'd2'])
-    expect(backupsParaLixeira([])).toEqual([])
+    expect(backupsParaLixeira(dias(3), ESTE_APARELHO.id, 1).map((b) => b.id)).toEqual(['d1', 'd2'])
+    expect(backupsParaLixeira([], ESTE_APARELHO.id)).toEqual([])
   })
 })
 
@@ -427,7 +520,7 @@ describe('referência do Drive (RN45)', () => {
       backup('velho', '2026-11-20', { resumo: resumo(100) }),
       backup('novo', '2026-11-23', { resumo: resumo(40) }),
     ]
-    expect(referenciaDoDrive(lista)).toBe(40)
+    expect(referenciaDoDrive(lista, ESTE_APARELHO.id)).toBe(40)
   })
 
   it('sem resumo válido no mais recente, fica sem referência (não usa os antigos)', () => {
@@ -435,24 +528,30 @@ describe('referência do Drive (RN45)', () => {
       backup('velho', '2026-11-20', { resumo: resumo(100) }),
       backup('novo', '2026-11-23', { resumo: null }),
     ]
-    expect(referenciaDoDrive(lista)).toBeNull()
+    expect(referenciaDoDrive(lista, ESTE_APARELHO.id)).toBeNull()
   })
 
   it('sem backups, sem referência', () => {
-    expect(referenciaDoDrive([])).toBeNull()
+    expect(referenciaDoDrive([], ESTE_APARELHO.id)).toBeNull()
   })
 
   it('de ponta a ponta: appProperties inválido não vira referência', () => {
     const backups = interpretarBackupsDaPasta([
       {
         ...arquivoBackup('a', '2026-11-23'),
-        appProperties: { ...appPropertiesDoBackup('2026-11-23', RESUMO), registros: 'muitos' },
+        appProperties: {
+          ...appPropertiesDoBackup('2026-11-23', RESUMO, ESTE_APARELHO),
+          registros: 'muitos',
+        },
       },
     ])
-    expect(referenciaDoDrive(backups)).toBeNull()
-    expect(referenciaDoDrive(interpretarBackupsDaPasta([arquivoBackup('a', '2026-11-23')]))).toBe(
-      40,
-    )
+    expect(referenciaDoDrive(backups, ESTE_APARELHO.id)).toBeNull()
+    expect(
+      referenciaDoDrive(
+        interpretarBackupsDaPasta([arquivoBackup('a', '2026-11-23')]),
+        ESTE_APARELHO.id,
+      ),
+    ).toBe(40)
   })
 })
 
@@ -481,6 +580,8 @@ describe('estado da nuvem', () => {
       mensagemErro: null,
       motivoErro: null,
       registrosUltimoEnvio: null,
+      aparelhoId: null,
+      nomeAparelho: null,
     })
   })
 
@@ -517,8 +618,23 @@ describe('estado da nuvem', () => {
     })
   })
 
-  it('desconectar limpa tudo', () => {
-    expect(aoDesconectar()).toEqual(estadoInicialNuvem())
+  it('desconectar limpa tudo, menos a identificação do aparelho (RN60)', () => {
+    const aparelho = { aparelhoId: ESTE_APARELHO.id, nomeAparelho: 'Casa' }
+    const estado = conectado({ ...aparelho, registrosUltimoEnvio: 40, situacao: 'pendente' })
+    expect(aoDesconectar(estado)).toEqual({ ...estadoInicialNuvem(), ...aparelho })
+  })
+
+  it('o identificador do aparelho não muda depois de criado', () => {
+    const estado = aoIdentificarAparelho(estadoInicialNuvem(), 'id-1')
+    expect(estado.aparelhoId).toBe('id-1')
+    expect(aoIdentificarAparelho(estado, 'id-2')).toBe(estado)
+  })
+
+  it('nome do aparelho: normalizado; vazio volta a ficar sem nome', () => {
+    const estado = aoNomearAparelho(estadoInicialNuvem(), '  Casa   nova ')
+    expect(estado.nomeAparelho).toBe('Casa nova')
+    expect(aoNomearAparelho(estado, 'Casa nova')).toBe(estado)
+    expect(aoNomearAparelho(estado, '   ').nomeAparelho).toBeNull()
   })
 
   describe('gatilho', () => {

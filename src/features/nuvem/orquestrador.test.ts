@@ -13,10 +13,12 @@ import { aplicarEvento, confirmarSessao, iniciarSessao, obterSessao } from '@/db
 import {
   appPropertiesDoBackup,
   ESPERA_AGRUPAMENTO_MS,
+  estadoInicialNuvem,
   indicadorCabecalho,
   MENSAGEM_SUSPENSAO,
   nomeArquivoNuvem,
 } from '@/domain/backupNuvem'
+import { ESTE_APARELHO, OUTRO_APARELHO } from '@/test/aparelho'
 import { DestinoFalso } from './destinoFalso'
 import {
   type ComLock,
@@ -174,14 +176,18 @@ async function montarConectado(destino = new DestinoFalso()) {
 async function semearDrive(destino: DestinoFalso, dia: string, registros: string) {
   destino.definirToken(true)
   const pasta = await destino.garantirPasta(null)
-  destino.semear(pasta, nomeArquivoNuvem(dia), {
-    ...appPropertiesDoBackup(dia, {
-      exportadoEm: `${dia}T12:00:00.000Z`,
-      objetivos: 1,
-      materias: 1,
-      registros: 0,
-      registrosExcluidos: 0,
-    }),
+  destino.semear(pasta, nomeArquivoNuvem(dia, ESTE_APARELHO), {
+    ...appPropertiesDoBackup(
+      dia,
+      {
+        exportadoEm: `${dia}T12:00:00.000Z`,
+        objetivos: 1,
+        materias: 1,
+        registros: 0,
+        registrosExcluidos: 0,
+      },
+      ESTE_APARELHO,
+    ),
     registros,
   })
   destino.definirToken(false)
@@ -197,6 +203,7 @@ beforeEach(async () => {
   lock = criarLock()
   await dbNuvem.delete()
   await dbNuvem.open()
+  await dbNuvem.estado.put({ ...estadoInicialNuvem(), aparelhoId: ESTE_APARELHO.id })
 })
 
 afterEach(async () => {
@@ -409,7 +416,10 @@ describe('agrupamento (RN43)', () => {
     orquestrador.gatilho()
     await orquestrador.concluirPendentes()
     expect(relogio.ativas()).toBe(0)
-    expect(await dbNuvem.estado.count()).toBe(0)
+    expect(await obterEstadoNuvem()).toEqual({
+      ...estadoInicialNuvem(),
+      aparelhoId: ESTE_APARELHO.id,
+    })
   })
 
   it('gatilho durante o envio: termina pendente e envia de novo', async () => {
@@ -492,7 +502,7 @@ describe('conectar', () => {
     })
     expect(estado.pastaId).not.toBeNull()
     const [arquivo] = destino.doApp(estado.pastaId ?? '')
-    expect(arquivo?.meta.name).toBe('study-manager-backup-2026-11-23.json')
+    expect(arquivo?.meta.name).toBe('study-manager-backup-2026-11-23-aaaaaaaa.json')
     expect(JSON.parse(arquivo?.conteudo ?? '')).toEqual({ registros: 40 })
   })
 
@@ -826,14 +836,18 @@ describe('retenção (RN46)', () => {
       ids.push(
         destino.semear(
           pasta,
-          nomeArquivoNuvem(data),
-          appPropertiesDoBackup(data, {
-            exportadoEm: `${data}T12:00:00.000Z`,
-            objetivos: 1,
-            materias: 1,
-            registros: 1,
-            registrosExcluidos: 0,
-          }),
+          nomeArquivoNuvem(data, ESTE_APARELHO),
+          appPropertiesDoBackup(
+            data,
+            {
+              exportadoEm: `${data}T12:00:00.000Z`,
+              objetivos: 1,
+              materias: 1,
+              registros: 1,
+              registrosExcluidos: 0,
+            },
+            ESTE_APARELHO,
+          ),
         ),
       )
     }
@@ -856,9 +870,10 @@ describe('retenção (RN46)', () => {
     const pasta = await destino.garantirPasta(null)
     for (let dia = 1; dia <= 30; dia++) {
       const data = `2026-10-${String(dia).padStart(2, '0')}`
-      destino.semear(pasta, nomeArquivoNuvem(data), {
-        studyManager: 'backup',
+      destino.semear(pasta, nomeArquivoNuvem(data, ESTE_APARELHO), {
+        studyManager: 'backupAparelho',
         dia: data,
+        aparelho: ESTE_APARELHO.id,
       })
     }
     destino.definirToken(false)
@@ -880,6 +895,50 @@ describe('retenção (RN46)', () => {
     expect(arquivos).toHaveLength(1)
     expect(JSON.parse(arquivos[0]?.conteudo ?? '')).toEqual({ registros: 41 })
     expect(arquivos[0]?.meta.appProperties?.registros).toBe('41')
+  })
+})
+
+describe('um arquivo por aparelho (RN61)', () => {
+  it('não altera o arquivo do dia do outro aparelho nem o anterior à identificação', async () => {
+    const destino = new DestinoFalso()
+    destino.definirToken(true)
+    const pasta = await destino.garantirPasta(null)
+    const dia = '2026-11-23'
+    const resumo = {
+      exportadoEm: `${dia}T12:00:00.000Z`,
+      objetivos: 1,
+      materias: 1,
+      registros: 1,
+      registrosExcluidos: 0,
+    }
+    const outro = destino.semear(
+      pasta,
+      nomeArquivoNuvem(dia, OUTRO_APARELHO),
+      appPropertiesDoBackup(dia, resumo, OUTRO_APARELHO),
+      'do outro',
+    )
+    const antigo = destino.semear(pasta, 'antigo', { studyManager: 'backup', dia }, 'antigo')
+    destino.definirToken(false)
+
+    const { orquestrador } = await montarConectado(destino)
+    await orquestrador.enviarAgora()
+    expect(destino.arquivos.get(outro)?.conteudo).toBe('do outro')
+    expect(destino.arquivos.get(antigo)?.conteudo).toBe('antigo')
+    const meus = destino
+      .doApp(pasta)
+      .filter((a) => a.meta.appProperties?.aparelho === ESTE_APARELHO.id)
+    expect(meus).toHaveLength(1)
+  })
+
+  it('aparelho sem identificação ganha uma ao conectar e a mantém ao desconectar', async () => {
+    await dbNuvem.estado.clear()
+    const { destino, orquestrador } = await montarConectado()
+    const { aparelhoId } = await obterEstadoNuvem()
+    expect(aparelhoId).toMatch(/^[0-9a-f-]{36}$/)
+    await orquestrador.desconectar()
+    await orquestrador.conectar()
+    expect((await obterEstadoNuvem()).aparelhoId).toBe(aparelhoId)
+    expect(destino.arquivos.size).toBe(2) // a pasta e um arquivo do dia só
   })
 })
 

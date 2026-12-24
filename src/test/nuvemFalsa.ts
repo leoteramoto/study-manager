@@ -1,6 +1,7 @@
 // Orquestrador com o destino falso para testes de componente (RN52).
 import { gerarBackupValidado } from '@/db/backupRepositorio'
 import { appPropertiesDoBackup, nomeArquivoNuvem } from '@/domain/backupNuvem'
+import { ESTE_APARELHO } from './aparelho'
 import { DestinoFalso } from '@/features/nuvem/destinoFalso'
 import {
   criarOrquestradorNuvem,
@@ -56,14 +57,18 @@ export async function semearBackupNoDrive(destino: DestinoFalso, registros: numb
   const pasta = await destino.garantirPasta(null)
   destino.semear(
     pasta,
-    nomeArquivoNuvem('2026-11-20'),
-    appPropertiesDoBackup('2026-11-20', {
-      exportadoEm: '2026-11-20T12:00:00.000Z',
-      objetivos: 1,
-      materias: 1,
-      registros,
-      registrosExcluidos: 0,
-    }),
+    nomeArquivoNuvem('2026-11-20', ESTE_APARELHO),
+    appPropertiesDoBackup(
+      '2026-11-20',
+      {
+        exportadoEm: '2026-11-20T12:00:00.000Z',
+        objetivos: 1,
+        materias: 1,
+        registros,
+        registrosExcluidos: 0,
+      },
+      ESTE_APARELHO,
+    ),
   )
   destino.definirToken(tinhaToken)
 }
