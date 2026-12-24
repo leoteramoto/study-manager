@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { obterConfiguracoes } from '@/db/configuracoesRepositorio'
 import type { EstadoNuvem } from '@/domain/backupNuvem'
 import { formatarDataHoraNoFuso } from '@/domain/tempo'
+import { NomeAparelho } from './NomeAparelho'
 import type { ResultadoEnvio } from './orquestrador'
 import { RestaurarDoDrive } from './RestaurarDoDrive'
 import { useEstadoNuvem, useNuvem, useTemTokenNuvem } from './useNuvem'
@@ -25,7 +26,7 @@ import { useEstadoNuvem, useNuvem, useTemTokenNuvem } from './useNuvem'
 export const SECAO_GOOGLE_DRIVE = 'google-drive'
 
 export const TEXTO_SUGESTAO_RESTAURAR =
-  'Se este navegador é novo ou está sem os seus dados, restaure um backup do Google Drive.'
+  'Se este navegador é novo ou está sem os seus dados, restaure um backup do Google Drive. Se já há estudos só nele, use Juntar com outro aparelho.'
 
 export const TEXTO_NADA_APAGADO =
   'Desconectar não apaga nada no Google Drive: os backups continuam na pasta "Study Manager".'
@@ -181,8 +182,8 @@ export function SecaoGoogleDrive() {
             <AlertDialogTitle>Enviar mesmo com menos registros?</AlertDialogTitle>
             <AlertDialogDescription>
               Os dados deste navegador têm menos registros que o último backup no Google Drive. Se
-              você enviar, o backup de hoje no Drive será substituído por estes dados. Os backups
-              dos dias anteriores continuam na pasta.
+              você enviar, o backup de hoje deste aparelho no Drive será substituído por estes
+              dados. Os backups dos dias anteriores e dos outros aparelhos continuam na pasta.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -291,6 +292,7 @@ function Conectado({
         )}
         <RestaurarDoDrive fuso={fuso} />
       </div>
+      <NomeAparelho nome={estado.nomeAparelho} />
       {aviso && (
         <p role="status" className="text-sm">
           {aviso}

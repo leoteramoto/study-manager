@@ -222,3 +222,35 @@ describe('SecaoBackup: restaurar (RN33)', () => {
     expect(screen.getByText(/Encerre ou descarte a sessão/)).toBeInTheDocument()
   })
 })
+
+describe('SecaoBackup: juntar com um arquivo (RN54)', () => {
+  it('soma os estudos do arquivo, depois da cópia, sem perder os daqui', async () => {
+    const [algum] = await db.registros.toArray()
+    if (!algum) throw new Error('sem registro')
+    const antes = await db.registros.count()
+    const idDoOutro = crypto.randomUUID()
+    await db.registros.add({ ...algum, id: idDoOutro, excluidoEm: null })
+    const { conteudo } = await gerarBackup()
+    await db.registros.delete(idDoOutro)
+    const idDaqui = crypto.randomUUID()
+    await db.registros.add({ ...algum, id: idDaqui, excluidoEm: null })
+
+    render(<SecaoBackup />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Juntar com um backup' }))
+    await escolher(arquivoDeBackup(conteudo))
+    const dialogo = await screen.findByRole('alertdialog', { name: 'Juntar com este backup?' })
+    expect(dialogo).toHaveTextContent('Registros novos1')
+    await userEvent.click(
+      within(dialogo).getByRole('button', { name: 'Baixar cópia dos dados atuais' }),
+    )
+    const juntar = within(dialogo).getByRole('button', { name: 'Juntar dados' })
+    await waitFor(() => {
+      expect(juntar).toBeEnabled()
+    })
+    await userEvent.click(juntar)
+    await screen.findByRole('alertdialog', { name: 'Dados juntados' })
+    expect(await db.registros.count()).toBe(antes + 2)
+    expect(await db.registros.get(idDaqui)).toBeDefined()
+    expect(await db.registros.get(idDoOutro)).toBeDefined()
+  })
+})
