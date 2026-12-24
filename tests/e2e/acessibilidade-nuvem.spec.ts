@@ -83,6 +83,17 @@ for (const tela of TELAS) {
         await menos.getByRole('button', { name: 'Cancelar' }).click()
         await expect(menos).toBeHidden()
 
+        await secaoDrive(pagina).getByRole('button', { name: 'Juntar com outro aparelho' }).click()
+        const outros = pagina.getByRole('dialog', { name: 'Juntar com outro aparelho' })
+        await expect(outros.getByRole('listitem')).toHaveCount(1)
+        await semViolacoes(pagina, `lista para juntar (${rotulo})`)
+        await outros.getByRole('button', { name: /^Juntar com/ }).click()
+        const juntar = pagina.getByRole('alertdialog', { name: 'Juntar com este backup?' })
+        await expect(juntar).toBeVisible()
+        await semViolacoes(pagina, `confirmação da junção (${rotulo})`)
+        await juntar.getByRole('button', { name: 'Cancelar' }).click()
+        await expect(juntar).toBeHidden()
+
         await secaoDrive(pagina).getByRole('button', { name: 'Restaurar do Google Drive' }).click()
         await pagina
           .getByRole('dialog', { name: 'Backups no Google Drive' })

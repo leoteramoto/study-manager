@@ -10,16 +10,22 @@ import {
   aoEnviar,
   aoFalhar,
   aoGatilho,
+  aoIdentificarAparelho,
+  aoNomearAparelho,
   aoRestaurar,
   aoSuspender,
+  type Aparelho,
   type EstadoNuvem,
   estadoInicialNuvem,
   ID_ESTADO_NUVEM,
 } from '@/domain/backupNuvem'
 
-/** Estado atual; sem linha gravada, o estado inicial (desconectado). */
+/**
+ * Estado atual; sem linha gravada, o estado inicial (desconectado). Uma linha
+ * gravada antes da Fase 9 não tem os campos do aparelho: entram os iniciais.
+ */
 export async function obterEstadoNuvem(banco: BancoNuvem = dbNuvem): Promise<EstadoNuvem> {
-  return (await banco.estado.get(ID_ESTADO_NUVEM)) ?? estadoInicialNuvem()
+  return { ...estadoInicialNuvem(), ...(await banco.estado.get(ID_ESTADO_NUVEM)) }
 }
 
 /**
@@ -45,7 +51,21 @@ export function registrarConexaoNuvem(
   return transformarEstadoNuvem((estado) => aoConectar(estado, dados), banco)
 }
 
-/** "Desconectar": volta ao estado inicial. Nada é apagado no Drive. */
+/** Este aparelho, identificado na primeira vez que for preciso (RN60). */
+export async function garantirAparelho(banco: BancoNuvem = dbNuvem): Promise<Aparelho> {
+  const novoId = crypto.randomUUID()
+  const { aparelhoId, nomeAparelho } = await transformarEstadoNuvem(
+    (estado) => aoIdentificarAparelho(estado, novoId),
+    banco,
+  )
+  return { id: aparelhoId ?? novoId, nome: nomeAparelho }
+}
+
+export function nomearAparelho(nome: string, banco: BancoNuvem = dbNuvem): Promise<EstadoNuvem> {
+  return transformarEstadoNuvem((estado) => aoNomearAparelho(estado, nome), banco)
+}
+
+/** "Desconectar": só a identificação do aparelho fica. Nada é apagado no Drive. */
 export function registrarDesconexaoNuvem(banco: BancoNuvem = dbNuvem): Promise<EstadoNuvem> {
   return transformarEstadoNuvem(aoDesconectar, banco)
 }
@@ -76,7 +96,7 @@ export function registrarFalhaNuvem(
   return transformarEstadoNuvem((estado) => aoFalhar(estado, mensagem), banco)
 }
 
-/** Depois de uma restauração bem-sucedida (RN45): a referência passa a ser a restaurada. */
+/** Depois de uma restauração ou junção (RN45, RN59): a referência passa a ser a dos dados novos. */
 export function registrarRestauracaoNuvem(
   totalRegistros: number,
   agora: Date = new Date(),

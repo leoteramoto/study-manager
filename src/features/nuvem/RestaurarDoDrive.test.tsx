@@ -19,6 +19,7 @@ import { TEXTO_AVISO_DRIVE } from '@/features/backup/textosRestauracao'
 import { avisarRestauracao } from '@/lib/canalRestauracao'
 import { baixarArquivo } from '@/lib/download'
 import { recarregarPagina } from '@/lib/recarregar'
+import { ESTE_APARELHO } from '@/test/aparelho'
 import { ComNuvem } from '@/test/ComNuvem'
 import { criarNuvemFalsa } from '@/test/nuvemFalsa'
 import type { DestinoFalso } from './destinoFalso'
@@ -78,15 +79,19 @@ async function montar() {
 }
 
 function semear(destino: DestinoFalso, dia: string, conteudo: string, comResumo = true): string {
-  const marca = appPropertiesDoBackup(dia, {
-    exportadoEm: `${dia}T12:00:00.000Z`,
-    objetivos: 2,
-    materias: 5,
-    registros: 8,
-    registrosExcluidos: 1,
-  })
+  const marca = appPropertiesDoBackup(
+    dia,
+    {
+      exportadoEm: `${dia}T12:00:00.000Z`,
+      objetivos: 2,
+      materias: 5,
+      registros: 8,
+      registrosExcluidos: 1,
+    },
+    ESTE_APARELHO,
+  )
   const propriedades = comResumo ? marca : { studyManager: 'backup', dia }
-  return destino.semear(pasta, nomeArquivoNuvem(dia), propriedades, conteudo)
+  return destino.semear(pasta, nomeArquivoNuvem(dia, ESTE_APARELHO), propriedades, conteudo)
 }
 
 async function abrirLista() {
@@ -126,14 +131,18 @@ describe('lista dos backups do Drive', () => {
     const { destino } = await montar()
     destino.semear(
       pasta,
-      nomeArquivoNuvem('2026-11-21'),
-      appPropertiesDoBackup('2026-11-21', {
-        exportadoEm: '2026-11-21T12:00:00.000Z',
-        objetivos: 1,
-        materias: 1,
-        registros: 0,
-        registrosExcluidos: 0,
-      }),
+      nomeArquivoNuvem('2026-11-21', ESTE_APARELHO),
+      appPropertiesDoBackup(
+        '2026-11-21',
+        {
+          exportadoEm: '2026-11-21T12:00:00.000Z',
+          objetivos: 1,
+          materias: 1,
+          registros: 0,
+          registrosExcluidos: 0,
+        },
+        ESTE_APARELHO,
+      ),
       conteudoValido,
     )
     const lista = await abrirLista()
@@ -222,15 +231,19 @@ describe('restaurar o backup escolhido', () => {
     // O resumo do Drive mente (99 registros): a confirmação usa o arquivo validado.
     destino.semear(
       pasta,
-      nomeArquivoNuvem('2026-11-21'),
+      nomeArquivoNuvem('2026-11-21', ESTE_APARELHO),
       {
-        ...appPropertiesDoBackup('2026-11-21', {
-          exportadoEm: '2026-11-21T12:00:00.000Z',
-          objetivos: 9,
-          materias: 9,
-          registros: 99,
-          registrosExcluidos: 0,
-        }),
+        ...appPropertiesDoBackup(
+          '2026-11-21',
+          {
+            exportadoEm: '2026-11-21T12:00:00.000Z',
+            objetivos: 9,
+            materias: 9,
+            registros: 99,
+            registrosExcluidos: 0,
+          },
+          ESTE_APARELHO,
+        ),
       },
       conteudoValido,
     )

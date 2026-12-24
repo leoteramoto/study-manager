@@ -11,14 +11,17 @@ import {
   montarArquivoBackup,
   resumirBackup,
   type ResumoBackup,
+  type TipoArquivoBackup,
   validarArquivoBackup,
+  validarDados,
 } from '@/domain/backup'
+import { juntarDados, type ResultadoJuncao, type ResumoJuncao } from '@/domain/juncao'
 import { criptografiaDisponivel, MENSAGEM_SEM_CRIPTOGRAFIA } from '@/lib/criptografia'
 import { fusoValido } from '@/lib/fuso'
 import { SONS } from '@/lib/sons'
 
 export const MENSAGEM_SESSAO_ATIVA =
-  'Há uma sessão do cronômetro em andamento. Encerre ou descarte a sessão antes de restaurar um backup.'
+  'Há uma sessão do cronômetro em andamento. Encerre ou descarte a sessão antes de restaurar ou juntar um backup.'
 
 const CONTEXTO: ContextoBackup = {
   idsSons: SONS.map((som) => som.id),
@@ -131,18 +134,79 @@ export async function restaurarBackup(
     ],
     async () => {
       if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
-      await Promise.all([
-        banco.objetivos.clear(),
-        banco.materias.clear(),
-        banco.planejamento.clear(),
-        banco.registros.clear(),
-        banco.configuracoes.clear(),
-      ])
-      await banco.objetivos.bulkAdd(dados.objetivos)
-      await banco.materias.bulkAdd(dados.materias)
-      await banco.planejamento.bulkAdd(dados.planejamento)
-      await banco.registros.bulkAdd(dados.registros)
-      await banco.configuracoes.add(dados.configuracoes)
+      await substituirTudo(dados, banco)
+    },
+  )
+}
+
+/** Troca o conteúdo das tabelas. Só dentro de uma transação `rw`. */
+async function substituirTudo(dados: DadosBackup, banco: BancoStudyManager): Promise<void> {
+  await Promise.all([
+    banco.objetivos.clear(),
+    banco.materias.clear(),
+    banco.planejamento.clear(),
+    banco.registros.clear(),
+    banco.configuracoes.clear(),
+  ])
+  await banco.objetivos.bulkAdd(dados.objetivos)
+  await banco.materias.bulkAdd(dados.materias)
+  await banco.planejamento.bulkAdd(dados.planejamento)
+  await banco.registros.bulkAdd(dados.registros)
+  await banco.configuracoes.add(dados.configuracoes)
+}
+
+/**
+ * Junta com os dados atuais e confere o resultado inteiro, com as mesmas
+ * regras de um backup (RN59). Não grava nada.
+ */
+async function calcularJuncao(
+  outro: DadosBackup,
+  banco: BancoStudyManager,
+): Promise<ResultadoJuncao> {
+  const juncao = juntarDados(await lerDadosAtuais(banco), outro)
+  if (!juncao.ok) throw new ErroNegocio(juncao.erro)
+  const validos = validarDados(juncao.valor.dados, CONTEXTO)
+  if (!validos.ok) {
+    throw new ErroNegocio(
+      `Não foi possível juntar: o resultado não passou na conferência. Nada foi alterado. ${validos.erro}`,
+    )
+  }
+  return juncao.valor
+}
+
+/** O que a junção mudaria neste aparelho, para a confirmação (RN54). */
+export async function preverJuncao(
+  outro: DadosBackup,
+  banco: BancoStudyManager = db,
+): Promise<ResumoJuncao> {
+  return (await calcularJuncao(outro, banco)).resumo
+}
+
+/**
+ * Junta os dados de outro aparelho aos atuais numa única transação (RN59). Os
+ * dados atuais são relidos dentro dela: um estudo lançado em outra aba depois
+ * da confirmação também entra. Qualquer falha desfaz tudo. Devolve o que mudou
+ * e o total de registros.
+ */
+export async function juntarBackup(
+  outro: DadosBackup,
+  banco: BancoStudyManager = db,
+): Promise<{ resumo: ResumoJuncao; totalRegistros: number }> {
+  return banco.transaction(
+    'rw',
+    [
+      banco.objetivos,
+      banco.materias,
+      banco.planejamento,
+      banco.registros,
+      banco.configuracoes,
+      banco.sessaoAtiva,
+    ],
+    async () => {
+      if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
+      const { dados, resumo } = await calcularJuncao(outro, banco)
+      if (!resumo.nadaMuda) await substituirTudo(dados, banco)
+      return { resumo, totalRegistros: dados.registros.length }
     },
   )
 }
@@ -166,11 +230,14 @@ export async function restaurarEmBancoNovo(
 export const MENSAGEM_FALHA_COPIA = 'Não foi possível copiar os dados atuais.'
 
 /**
- * Cópia dos dados atuais antes de restaurar (RN33, passo 8). Não passa pela
+ * Cópia dos dados atuais antes de restaurar (RN33, passo 8) ou juntar (RN59). Não passa pela
  * validação: ela guarda o que existe, mesmo que esteja inconsistente. Mesmo
  * formato da exportação (RN32), então também pode ser restaurada.
  */
-export async function gerarCopiaSeguranca(agora: Date = new Date()): Promise<ArquivoBackup> {
+export async function gerarCopiaSeguranca(
+  agora: Date = new Date(),
+  tipo: Exclude<TipoArquivoBackup, 'backup'> = 'antesDaRestauracao',
+): Promise<ArquivoBackup> {
   garantirCriptografia()
   let dados: DadosBackup
   try {
@@ -179,5 +246,5 @@ export async function gerarCopiaSeguranca(agora: Date = new Date()): Promise<Arq
     if (import.meta.env.DEV) console.error('Falha ao ler os dados para a cópia', erro)
     throw new ErroNegocio(MENSAGEM_FALHA_COPIA)
   }
-  return montarArquivoBackup(dados, agora, dados.configuracoes.fusoHorario, 'antesDaRestauracao')
+  return montarArquivoBackup(dados, agora, dados.configuracoes.fusoHorario, tipo)
 }

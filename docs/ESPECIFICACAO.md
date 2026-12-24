@@ -377,11 +377,15 @@ Build **one phase at a time**. At the end of each phase, run lint, tests and bui
 - RF11 and RN40–RN53, as described in "Phase 7 addendum" below.
 - *Acceptance:* the criteria of RF11.
 
+### Phase 9 – Joining the data of two devices
+- RF12 and RN54–RN61, as described in "Phase 9 addendum" below.
+- *Acceptance:* the criteria of RF12.
+
 ## Phase 7 addendum: automatic backup to Google Drive
 
 Added after the MVP, at the user's request. It does **not** change the manual file backup (RN32–RN36), which keeps working exactly as before.
 
-**What it is:** besides the file backup, the app sends automatic copies of the data to a folder in the user's own Google Drive, and can restore from them. The app stays **local-first**: Drive is only a backup destination. There is **no sync**: data is never merged, and nothing is read from Drive except when the user restores a backup. The "Cloud sync with login" item in "Later" remains out of scope.
+**What it is:** besides the file backup, the app sends automatic copies of the data to a folder in the user's own Google Drive, and can restore from them. The app stays **local-first**: Drive is only a backup destination. There is **no sync**: nothing is read from Drive except when the user restores a backup or joins the data of another device (Phase 9 addendum). The "Cloud sync with login" item in "Later" remains out of scope.
 
 **Opt-in:** nothing is sent to Google until the user clicks "Conectar" in Settings.
 
@@ -402,8 +406,10 @@ Table `estado` (at most one row, `id = 'drive'`):
 | mensagemErro | string \| null | User-facing message (Portuguese, no technical details) when `situacao = 'erro'` |
 | motivoErro | `'suspenso' \| 'falha'` \| null | `'suspenso'`: automatic upload suspended by RN45; `'falha'`: any other error. Null unless `situacao = 'erro'` |
 | registrosUltimoEnvio | number \| null | Total number of records (including soft-deleted) in the last successful upload, or in the last restored backup (RN45) |
+| aparelhoId | UUID \| null | This device's identifier (RN60), created on the first connection or upload. Survives "Desconectar". A row written before Phase 9 does not have it (read as null) |
+| nomeAparelho | string \| null | Name given by the user, up to 30 chars (RN60). Survives "Desconectar" |
 
-This database is **not** part of the backup file, survives a restore (RN33) and is only cleared by "Desconectar". The access token is **never** stored in it (RN41).
+This database is **not** part of the backup file, survives a restore (RN33) and is only cleared by "Desconectar" (except the device identification, RN60). The access token is **never** stored in it (RN41).
 
 ### Rules
 - **RN40 (availability):** the feature exists only when `VITE_GOOGLE_CLIENT_ID` is set at build time. Without it, the Settings section, the indicator (RN49) and the Google CSP entries (RN51) do not exist, and the app works exactly as before.
@@ -435,22 +441,22 @@ This database is **not** part of the backup file, survives a restore (RN33) and 
   - In that case, "Fazer backup agora" asks for explicit confirmation before uploading.
   - While suspended, the Settings section also suggests restoring from Drive ("Se este navegador é novo ou está sem os seus dados, restaure um backup do Google Drive."), next to "Restaurar do Google Drive". Typical case: connecting from a new, still empty browser, whose total is lower than the reference read from Drive, so the first upload is suspended.
   - The suspension is stored as `situacao = 'erro'` with `motivoErro = 'suspenso'`, and is shown in the header (RN53).
-  - **Reference read from Drive:** when connecting with no local reference (`registrosUltimoEnvio = null`: first connection, or after "Desconectar"), after finding the folder the app reads the number of records stored in the `appProperties` of the **most recent** backup in the folder and uses it as `registrosUltimoEnvio`. It is untrusted data, validated with Zod; if it is missing or invalid, there is no reference. This is safe because the reference can only block automatic uploads, never allow them. Renewing the token ("Reconectar Google Drive", RN49) does **not** read it again, so a deliberate restore of an older backup (below) is not blocked afterwards.
+  - **Reference read from Drive:** when connecting with no local reference (`registrosUltimoEnvio = null`: first connection, or after "Desconectar"), after finding the folder the app reads the number of records stored in the `appProperties` of the **most recent** backup **of this device** in the folder (or, if it has none, of the most recent backup of all) and uses it as `registrosUltimoEnvio`. It is untrusted data, validated with Zod; if it is missing or invalid, there is no reference. This is safe because the reference can only block automatic uploads, never allow them. Renewing the token ("Reconectar Google Drive", RN49) does **not** read it again, so a deliberate restore of an older backup (below) is not blocked afterwards.
   - With no reference there is no comparison.
   - After any successful restore (from a file, from Drive or from the database failure screen), and **only when the feature is available** (`VITE_GOOGLE_CLIENT_ID`; without it the cloud database is never created), `registrosUltimoEnvio` becomes the total of the restored data. If connected, `situacao` becomes `'pendente'` (the restored data is not on Drive yet) and any error, including the suspension, is cleared.
 - **RN46 (files and retention):**
   - Folder "Study Manager" in the root of the user's Drive, created by the app and marked with `appProperties`. It is found by `pastaId`; if it no longer exists or is in the trash, it is searched by its mark and, if not found, created again.
-  - **One file per day:** `study-manager-backup-YYYY-MM-DD.json`, with the day in the configured time zone at upload time. Later uploads on the same day **overwrite** that day's file. Files are marked with `appProperties` (app mark, day and a summary: export time and number of goals, subjects and records).
-  - **Retention:** the 30 most recent days are kept. Older files created by the app are moved to the **trash** (`trashed: true`), never deleted permanently. Files not created by the app are never touched. A failure while moving a file to the trash does not change the result of the upload; the cleanup is tried again on the next upload.
+  - **One file per day and per device (RN61):** `study-manager-backup-YYYY-MM-DD-<device>.json`, with the day in the configured time zone at upload time. Later uploads on the same day **overwrite** this device's file of that day. Files are marked with `appProperties` (app mark, day and a summary: export time and number of goals, subjects and records).
+  - **Retention:** the 30 most recent days of **this device** are kept. Its older files are moved to the **trash** (`trashed: true`), never deleted permanently. Files not created by the app are never touched. A failure while moving a file to the trash does not change the result of the upload; the cleanup is tried again on the next upload.
 - **RN47 (restore from Drive):**
   - "Restaurar do Google Drive" lists the app's backups in the folder, newest first, with date/time and the summary from `appProperties`. That summary is untrusted data: it is validated before display and shown only as information.
   - The chosen file is downloaded (size ≤ 50 MB, checked from the metadata before downloading and again on the text) and goes through **exactly** the RN33 flow: blocked with an active session, `validarArquivoBackup`, summary computed from the validated file, confirmation, copy of the current data, replacement in one transaction, "Recarregar" and the notice to the other tabs. The restore from a file and from Drive share the same code (`useRestauracao` and `DialogoRestauracao`); only the reading of the text differs. No shortcut skips validation or the copy.
   - The button is shown while connected; with the upload suspended (RN45, RN53), it sits right below the suggestion to restore. The list and the download request the token synchronously in the click, like the other clicks. An empty list has its own message.
-  - The confirmation of a restore from Drive also says that, with Drive connected, the next upload will replace today's backup on Drive with the restored data (the copy of the current data is still downloaded).
+  - The confirmation of a restore from Drive also says that, with Drive connected, the next upload will replace today's backup of this device on Drive with the restored data (the copy of the current data is still downloaded).
   - Errors (no token or popup refused, network, file too large, invalid file, wrong checksum, newer version) show friendly messages in Portuguese, with no technical details, and the current data stays untouched.
 - **RN48 (Settings):** a "Google Drive" section with:
   - "Conectar" / "Desconectar"; connected e-mail; date/time of the last successful upload; state (ok / pendente / erro, with the message); "Fazer backup agora"; "Restaurar do Google Drive".
-  - "Desconectar" revokes the token (when the tab has one), clears the cloud database and **deletes nothing in Drive**. The screen says so explicitly.
+  - "Desconectar" revokes the token (when the tab has one), clears the cloud database (except the device identification, RN60) and **deletes nothing in Drive**. The screen says so explicitly.
 - **RN49 (indicator):** while `conectado` and `pendente` with no valid token in the tab, a discreet header indicator "Reconectar Google Drive" is shown. Clicking it requests the token (it is a click, so the popup is allowed) and uploads.
 - **RN50 (reminder):** RN34 now uses the most recent of `configuracoes.ultimoBackupEm` and `ultimoEnvioEm`. The reminder's "Fazer backup agora" keeps downloading the file only.
 - **RN51 (security):**
@@ -475,6 +481,36 @@ This database is **not** part of the backup file, survives a restore (RN33) and 
 ### RF11 – Google Drive backup
 - RN40 to RN53.
 - *Acceptance:* without `VITE_GOOGLE_CLIENT_ID` nothing changes; confirming a session works normally with the popup blocked, closed or unanswered, leaving the backup `pendente`; several triggers within 5 s produce one upload; a pending state written before closing the tab is shown after reopening; fewer records than the last upload suspends automatic uploads and shows "Backup no Drive suspenso" in the header; connecting reads the reference count from the most recent backup in Drive; a 31st day moves the oldest file to the trash; restoring from Drive goes through validation and the copy of current data; "Desconectar" deletes nothing in Drive.
+
+## Phase 9 addendum: joining the data of two devices
+
+Added at the user's request (plan approved on 2026-12-24). **Problem:** with one file per day shared by all devices, and a restore that replaces everything, records entered on only one device could be lost. **Solution:** each device has its own file on Drive, and **"Juntar"** adds the records of another device to this one.
+
+It is still **not** sync: joining happens only when the user asks and confirms, and changes only the current device. The main database and the backup file format stay at version 1; older backups can be restored and joined.
+
+### Rules
+- **RN54 (Juntar):**
+  - Sources: Google Drive ("Juntar com outro aparelho", which lists the most recent backup of each **other** device; backups from before Phase 9 count as one unidentified device) and a backup file ("Juntar com um backup"). "Restaurar" keeps replacing everything.
+  - Same flow as the restore (RN33, RN47): blocked with an active timer session, full validation of the file, preview, copy of the current data, explicit confirmation. The preview shows what changes **on this device**: new, deleted and changed records, new and changed goals and subjects, unified entries, and whether the plan or the monthly target comes from the backup. If nothing changes, the app says so and there is nothing to confirm.
+  - After success the app tells the user to join on the other device too, so both become equal. No reload is needed.
+- **RN55 (records):** the result has every record of both sides, by `id`. Joining never loses a record. A record soft-deleted on either side is deleted in the result, **even if it was edited later** on the other side.
+- **RN56 (edits):** for the same `id` on both sides, the whole row with the latest `atualizadoEm` wins (records, subjects and goals). With equal instants, the choice is deterministic, so both devices choose the same row. The comparison uses each device's clock.
+- **RN57 (created on both devices):**
+  - Goals with the same acronym and different `id`s become one, and so do subjects with the same code: the row created first stays as it is, and the subjects, records and plan items of the other point to it.
+  - Subjects are only unified when each `id` exists on just one of the sides. If either side knows both, they are different subjects that ended up with the same code: nothing is changed and the message says which subject to rename.
+  - Equal `ordem` values are separated, so "subir/descer" keeps working.
+- **RN58 (plan and settings):** the plan and the monthly target of this device stay; if empty, they come from the backup. All other settings are always this device's. If a goal ends up archived, its subjects are archived too, and archived subjects leave the plan (RN04).
+- **RN59 (writing):** one transaction, which checks the timer session, **re-reads** the current data, joins, validates the result with the same rules as a backup file and only then writes. Any failure changes nothing. The mandatory copy is named `study-manager-antes-da-juncao-YYYY-MM-DD-HHmm.json`. Afterwards, as in a restore (RN45), the reference becomes the new total, the suspension is cleared and the upload becomes `pendente`; if the tab has a token, it is sent at once.
+- **RN60 (device):** a random `aparelhoId` identifies this browser on Drive. The user can name it in the Google Drive section ("Nome deste aparelho", up to 30 characters); the name goes to Drive with the next upload. Both survive "Desconectar".
+- **RN61 (one file per device):**
+  - Files carry `aparelho` and `nomeAparelho` in `appProperties`, with the mark `backupAparelho` instead of `backup`. An older version of the app does not see them, so it cannot overwrite them.
+  - A device only overwrites and only trashes **its own** files. Files of other devices, and those from before Phase 9, are never changed.
+
+**Known limits:** the app does not warn that the other device has new data; the same study entered by hand on both devices counts twice; a wrong clock can make the wrong edit win (no record is lost).
+
+### RF12 – Joining two devices
+- RN54 to RN61.
+- *Acceptance:* studying on A and on B and joining on both leaves the same records and totals on both; joining the same backup again changes nothing; a record deleted on one device does not come back; an upload from one device never changes the other's file; any failure leaves the data as it was; backups from before Phase 9 can be restored and joined.
 
 ## Tests
 

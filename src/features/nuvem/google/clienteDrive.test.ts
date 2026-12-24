@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ESTE_APARELHO } from '@/test/aparelho'
 import { TAMANHO_MAXIMO_BACKUP_BYTES } from '@/domain/backup'
 import { appPropertiesDoBackup, consultaBackups, consultaPasta } from '@/domain/backupNuvem'
 import {
@@ -23,13 +24,17 @@ const DADOS = {
   pastaId: 'pasta1',
   nome: 'study-manager-backup-2026-11-23.json',
   conteudo: '{"app":"study-manager","segredo":"CONTEUDO-DO-BACKUP"}',
-  appProperties: appPropertiesDoBackup('2026-11-23', {
-    exportadoEm: '2026-11-23T15:00:00.000Z',
-    objetivos: 1,
-    materias: 2,
-    registros: 3,
-    registrosExcluidos: 0,
-  }),
+  appProperties: appPropertiesDoBackup(
+    '2026-11-23',
+    {
+      exportadoEm: '2026-11-23T15:00:00.000Z',
+      objetivos: 1,
+      materias: 2,
+      registros: 3,
+      registrosExcluidos: 0,
+    },
+    ESTE_APARELHO,
+  ),
 }
 
 function backupApi(id: string, dia: string) {

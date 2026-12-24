@@ -10,6 +10,7 @@ import type { BackupGerado } from '@/db/backupRepositorio'
 import { ErroNegocio } from '@/db/erros'
 import { MENSAGENS_BACKUP } from '@/domain/backup'
 import {
+  garantirAparelho,
   obterEstadoNuvem,
   registrarConexaoNuvem,
   registrarDesconexaoNuvem,
@@ -133,7 +134,7 @@ export interface OrquestradorNuvem {
   /** Indicador "Reconectar Google Drive" (chamar de forma síncrona no clique). */
   reconectar(): Promise<ResultadoEnvio>
   /**
-   * Backups do Drive para restaurar (RN47), do mais recente para o mais antigo.
+   * Backups do Drive para restaurar ou juntar (RN47, RN54), do mais recente para o mais antigo.
    * Chamar de forma síncrona no clique (pede o token). Falha: `ErroNegocio`
    * com mensagem amigável.
    */
@@ -263,8 +264,12 @@ export function criarOrquestradorNuvem(dependencias: DependenciasOrquestrador): 
     return 'erro'
   }
 
-  async function moverAntigosParaLixeira(backups: BackupNuvem[], dia: string): Promise<void> {
-    for (const backup of backupsParaLixeira(backups, DIAS_RETENCAO_NUVEM, dia)) {
+  async function moverAntigosParaLixeira(
+    backups: BackupNuvem[],
+    dia: string,
+    aparelhoId: string,
+  ): Promise<void> {
+    for (const backup of backupsParaLixeira(backups, aparelhoId, DIAS_RETENCAO_NUVEM, dia)) {
       try {
         await destino.moverParaLixeira(backup.id)
       } catch (erro) {
@@ -303,15 +308,16 @@ export function criarOrquestradorNuvem(dependencias: DependenciasOrquestrador): 
       }
     }
 
+    const aparelho = await garantirAparelho()
     const pastaId = await destino.garantirPasta(atual.pastaId)
     const backups = await destino.listarBackups(pastaId)
     const dia = diaDoBackupNuvem(iniciadoEm, gerado.fuso)
     await destino.gravarBackup({
       pastaId,
-      nome: nomeArquivoNuvem(dia),
+      nome: nomeArquivoNuvem(dia, aparelho),
       conteudo: gerado.arquivo.conteudo,
-      appProperties: appPropertiesDoBackup(dia, gerado.resumo),
-      idExistente: backupDoDia(backups, dia)?.id ?? null,
+      appProperties: appPropertiesDoBackup(dia, gerado.resumo, aparelho),
+      idExistente: backupDoDia(backups, dia, aparelho.id)?.id ?? null,
     })
     const novo = await registrarEnvioNuvem({
       iniciadoEm,
@@ -320,7 +326,7 @@ export function criarOrquestradorNuvem(dependencias: DependenciasOrquestrador): 
       pastaId,
     })
     atualizar(novo)
-    await moverAntigosParaLixeira(backups, dia)
+    await moverAntigosParaLixeira(backups, dia, aparelho.id)
     // Houve gatilho durante o envio: os dados mudaram, então envia de novo.
     if (novo.situacao === 'pendente') agendar()
     return 'enviado'
@@ -420,10 +426,11 @@ export function criarOrquestradorNuvem(dependencias: DependenciasOrquestrador): 
             const anterior = await obterEstadoNuvem()
             const email = await destino.obterEmail()
             const pastaId = await destino.garantirPasta(anterior.pastaId)
+            const aparelho = await garantirAparelho()
             // A referência do Drive só vale sem referência local (RN45).
             const referenciaDrive =
               anterior.registrosUltimoEnvio === null
-                ? referenciaDoDrive(await destino.listarBackups(pastaId))
+                ? referenciaDoDrive(await destino.listarBackups(pastaId), aparelho.id)
                 : null
             atualizar(await registrarConexaoNuvem({ email, pastaId, referenciaDrive }))
             // "Conectar" é gatilho imediato, sem a espera de 5 s (RN43).

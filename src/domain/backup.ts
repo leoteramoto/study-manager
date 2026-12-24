@@ -173,13 +173,15 @@ export async function calcularChecksum(texto: string): Promise<string> {
 /** `study-manager-backup-YYYY-MM-DD-HHmm.json`, no fuso configurado (RN32). */
 /**
  * `backup`: exportação comum. `antesDaRestauracao`: cópia dos dados atuais
- * feita antes de restaurar (mesmo formato, também restaurável).
+ * feita antes de restaurar; `antesDaJuncao`: antes de juntar (mesmo formato,
+ * também restauráveis).
  */
-export type TipoArquivoBackup = 'backup' | 'antesDaRestauracao'
+export type TipoArquivoBackup = 'backup' | 'antesDaRestauracao' | 'antesDaJuncao'
 
 const PREFIXOS_ARQUIVO: Record<TipoArquivoBackup, string> = {
   backup: 'study-manager-backup',
   antesDaRestauracao: 'study-manager-antes-da-restauracao',
+  antesDaJuncao: 'study-manager-antes-da-juncao',
 }
 
 export function nomeArquivoBackup(
@@ -394,18 +396,28 @@ export async function validarArquivoBackup(
   const migrado = migrarDados(dados, schemaVersion, versaoAtual, migracoes)
   if (!migrado.ok) return migrado
 
-  const conteudo = criarEsquemaDados(contexto).safeParse(migrado.valor)
+  const validos = validarDados(migrado.valor, contexto)
+  if (!validos.ok) return validos
+
+  return {
+    ok: true,
+    valor: { exportadoEm, schemaVersionOriginal: schemaVersion, dados: validos.valor },
+  }
+}
+
+/**
+ * Confere só os dados: formato (Zod) e integridade. É síncrona, para caber
+ * dentro da transação da junção (RN59).
+ */
+export function validarDados(dados: unknown, contexto: ContextoBackup): Resultado<DadosBackup> {
+  const conteudo = criarEsquemaDados(contexto).safeParse(dados)
   if (!conteudo.success) return { ok: false, erro: mensagemDoZod(conteudo.error) }
 
   const problemas = verificarIntegridade(conteudo.data)
   if (problemas.length > 0) {
     return { ok: false, erro: `O backup tem dados inconsistentes. ${problemas[0]}` }
   }
-
-  return {
-    ok: true,
-    valor: { exportadoEm, schemaVersionOriginal: schemaVersion, dados: conteudo.data },
-  }
+  return { ok: true, valor: conteudo.data }
 }
 
 export interface ResumoBackup {
