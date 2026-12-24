@@ -295,9 +295,8 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
 
   it('conflito de nomes: mensagem com a matéria a renomear e nada muda', async () => {
     const outro = await prepararOutro()
-    const [uma, outra] = outro.materias.filter(
-      (m) => m.objetivoId === outro.materias[0]?.objetivoId,
-    )
+    // Os ids do seed são aleatórios: escolhe pela sigla, não pela posição.
+    const [uma, outra] = outro.materias.filter((m) => m.codigo.endsWith('-PF'))
     if (!uma || !outra) throw new Error('seed sem matérias')
     // Aqui, uma matéria ganha o nome que, no outro aparelho, já é de outra nova.
     const nova = { ...outra, id: crypto.randomUUID(), nome: 'Estatística', codigo: '' }
