@@ -7,7 +7,7 @@
 ## O projeto
 O Study Manager é uma SPA/PWA local-first para planejar e controlar estudos de concurso. Ela substitui planilhas manuais. Não tem servidor nem login, e todos os dados ficam no IndexedDB do navegador, com backup em JSON. O uso principal é no computador; o celular vem depois.
 
-A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF12 e RN01–RN61 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9).
+A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF17 e RN01–RN98 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9; RF13–RF17 e RN62–RN98: acompanhamento de estudos, Fase 10).
 
 ## Stack
 React + TypeScript (strict) + Vite · Tailwind CSS + shadcn/ui · React Router · Dexie (IndexedDB) · Zod · date-fns + @date-fns/tz · vite-plugin-pwa · Vitest + Testing Library + fake-indexeddb · Playwright · ESLint + Prettier.
@@ -34,7 +34,7 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 2. **A virada do mês é um filtro de data no fuso configurado.** Não existe rotina que zere dados.
 3. **O tempo do cronômetro vem do relógio** (`acumuladoSeg + (agora − segmentoInicioEm)`), nunca da contagem de ticks. Heartbeat a cada 5 s; um intervalo maior que 30 s indica suspensão, e então a sessão é pausada no último heartbeat.
 4. **Nenhum registro de estudo é gravado sem confirmação explícita do usuário.**
-5. **Não existe exclusão física.** Objetivos e matérias são arquivados; registros recebem exclusão lógica (`excluidoEm`). As únicas exceções são a restauração de backup e a junção (RN57, que unifica cadastros repetidos sem perder registros), confirmadas pelo usuário.
+5. **Não existe exclusão física.** Objetivos e matérias são arquivados; registros recebem exclusão lógica (`excluidoEm`). As únicas exceções são a restauração de backup e a junção (RN57 e RN98, que unificam cadastros e tópicos repetidos sem perder registros), confirmadas pelo usuário.
 6. A **sigla** do objetivo e o **objetivo** de uma matéria são imutáveis. O código `NomeDaMatéria-SIGLA` é único e é recalculado quando a matéria é renomeada.
 7. Registros do cronômetro podem ser excluídos, mas **não editados**. Só lançamentos manuais podem ser editados.
 8. Todo backup importado é dado não confiável: validar com Zod, conferir o checksum e a integridade referencial, e substituir ou juntar tudo numa única transação.
@@ -48,7 +48,7 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 - Datas-hora gravadas em ISO UTC; datas de calendário em `YYYY-MM-DD`, calculadas no fuso configurado.
 
 ## Como trabalhar
-- **Fase atual: 9** (juntar dados de dois aparelhos; plano aprovado em 2026-12-24). Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
+- **Fase atual: 10** (acompanhamento de estudos, em duas entregas; plano aprovado em 2026-12-25). Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
 - Uma fase por vez (veja o plano na especificação). **O plano de cada fase precisa da aprovação do usuário**; aprovado, as etapas seguem as regras de "Autonomia" abaixo.
 - **Não invente regras de negócio** e não altere requisitos confirmados. Diante de ambiguidade, conflito ou caso não coberto, **pare e pergunte**.
 - Ao propor algo, separe o que é **requisito confirmado**, o que é **sugestão** e o que é **pendência**.
