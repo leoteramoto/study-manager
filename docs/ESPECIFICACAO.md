@@ -22,13 +22,13 @@ You are a senior software engineer building this project from scratch, strictly 
 
 ### MVP (build now)
 - Goal and subject registration, with archiving
-- Main tab: indicator panel, planning (subject selection, weights, monthly target) and main table
+- Today tab: today's studies, timer, one-line month summary and subject list (Phase 10, simplification)
 - Study timer with a state machine, confirmation, session recovery and sleep detection
 - Statistics: year selector, Jan–Dec sub-tabs, yearly view, manual entries, editing of manual entries and soft deletion of records
 - Settings: time zone, sound, notifications
 - JSON backup and restore with validation, plus a backup reminder
 - Installable PWA, 100% offline
-- Study tracking: exam topics, reviews, weekly plan and question results (Phase 10 addendum)
+- Study tracking: exam topics, reviews, weekly plan, study calendar and question results (Phase 10 addendum)
 - Light and dark themes; desktop-first layout, responsive down to mobile
 
 ### Later (do NOT build now, but do not block it)
@@ -40,7 +40,7 @@ You are a senior software engineer building this project from scratch, strictly 
 - Dedicated mobile polish
 
 ### Out of scope
-- AI, flashcards, question banks (statements and comments), calendar (including fixed times per day)
+- AI, flashcards, question banks (statements and comments), fixed times of day in the calendar, integration with Google Calendar
 - Multi-user, server, shared database
 
 ## Required stack
@@ -177,6 +177,8 @@ The code shown in the history is always the subject's **current** code, resolved
 | ritmoEstudo | `'umaPorVez' \| 'equilibrado' \| 'alternar'` | `'equilibrado'` (RN77) |
 | intervalosRevisaoDias | number[] | `[1, 7, 30]` (RN68) |
 | metaDoMes | `{ mes: 'YYYY-MM', horas: number } \| null` | null (RN83) |
+| minutosPorDia | number[7] \| null | null: no calendar. Minutes of study, Monday to Sunday (RN99) |
+| ajustesDia | `{ data: 'YYYY-MM-DD', minutos: number }[]` | `[]`; one per date, in date order; 0 = day off (RN100) |
 | schemaVersion | number | 2 |
 
 Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from version 1.
@@ -274,7 +276,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
   9. Replace everything in a single Dexie transaction.
 
   Any failure aborts the whole operation without changing current data and shows a clear message.
-- **RN34 (reminder):** if `ultimoBackupEm` is null or older than 7 days, show a discreet banner at the top with a "Fazer backup agora" button.
+- **RN34 (reminder):** if there is at least one study record (deleted ones included) and `ultimoBackupEm` is null or older than 7 days, show a discreet banner at the top with a "Fazer backup agora" button.
 - **RN35:** on first run, call `navigator.storage.persist()` and show in Settings whether storage is persistent.
 - **RN36 (database failure):** if IndexedDB fails to open or is corrupted, show an error screen with a "Restaurar de um backup" option instead of a blank screen. A database in format 1 is only converted after the user downloads a copy (RN97).
 
@@ -289,10 +291,10 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
   - *Acceptance:* creating a second "PF" acronym is blocked; the acronym field is disabled when editing; an archived goal disappears from plan selection.
 - **RF02 – Subjects:** create inside a goal, edit name, description and color, reorder, archive and unarchive.
   - *Acceptance:* creating "Matemática" under PF produces `Matemática-PF`; renaming it to "Matemática Básica" also changes the code in the history; renaming to an existing code is blocked.
-- **RF03 – Plan:** add and remove subjects and edit weights directly in the table.
+- **RF03 – Plan:** choose the subjects of the month in a dialog ("Escolher matérias do mês") and edit weights on the Matérias screen.
   - *Acceptance:* with a 100 h target and weights 2, 1 and 1, the targets are 50h00, 25h00 and 25h00; changing the target to 80 h recalculates instantly, without reloading the page.
-- **RF04 – Panel:** shows the current date (in the time zone), monthly target (editable), time studied this month, remaining time, overall % and number of subjects in the plan.
-- **RF05 – Main table:** columns Matéria | % Concluída | Peso | Tempo estudado | Meta da matéria | Tempo restante. The Matéria column shows the subject's name and, smaller, the goal's acronym; % Concluída has a progress bar in the subject's color, capped at 100%. In narrow spaces each subject becomes a block, without horizontal scrolling. Sorted by goal order, then subject order, with the subject's color dot. Time studied uses the `4h27` format. The subject of the active session is highlighted ("Estudando", "Pausado" or "A confirmar"). Each row has a ▶ button that starts the timer at once for that subject, with the minutes in the timer's field; it is disabled while a session exists or the minutes are invalid.
+- **RF04 – Panel:** one line with the current date (in the time zone), time studied this month out of the monthly target, overall %, remaining time and a "Mudar meta" button.
+- **RF05 – Main table:** columns Matéria | % Concluída | Tempo estudado | Meta da matéria | Tempo restante. Weights are edited on the Matérias screen. The Matéria column shows the subject's name and, smaller, the goal's acronym; % Concluída has a progress bar in the subject's color, capped at 100%. In narrow spaces each subject becomes a block, without horizontal scrolling. Sorted by goal order, then subject order, with the subject's color dot. Time studied uses the `4h27` format. The subject of the active session is highlighted ("Estudando", "Pausado" or "A confirmar"). Each row has a ▶ button that starts the timer at once for that subject, with the minutes in the timer's field; it is disabled while a session exists or the minutes are invalid.
   - *Acceptance:* with a 20 h target and 30 h studied, the subject shows 150%.
 - **RF06 – Timer:** the full flow from RN15 to RN26. An active-session indicator (subject and time) is visible in the sidebar on every screen.
   - *Acceptance:* pausing freezes the time; ending at 23 min of 60 shows 23 min in the confirmation; "Cancelar" saves nothing; closing and reopening the tab shows the recovery modal; simulating a 5-minute clock jump pauses the session counting only up to the last heartbeat.
@@ -319,12 +321,10 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 
 All UI text in Brazilian Portuguese.
 
-- **Layout:** sidebar with Principal, Plano, Tópicos e questões, Cadastro, Estatísticas and Configurações, plus the active-session indicator. Header with the backup reminder when applicable. Light and dark themes follow the system, with a manual toggle.
-- **Principal (Main):**
-  - indicator panel in cards;
-  - plan table, with an "Editar planejamento" button that opens a dialog listing active subjects grouped by goal, with checkboxes;
-  - timer card: subject select, minutes, Iniciar, Pausar/Continuar, Encerrar and Cancelar, with the time prominently displayed and a progress bar.
-- **Cadastro (Registration):** list of goals (name, acronym, order, actions), each expandable to show its subjects (color, name, code, description, order, actions), plus the "Mostrar arquivados" toggle.
+- **Layout:** sidebar with Hoje, Calendário, Matérias, Estatísticas and Configurações, plus the active-session indicator. On screens under 1024 px, a fixed bottom bar with the first four and a Configurações button in the header. Header with the backup reminder when applicable. Light and dark themes follow the system, with a manual toggle.
+- **Hoje (Today), `/`:** month summary in one line; "Estudo de hoje" (RN105); timer card (subject select, minutes, Iniciar, Pausar/Continuar, Encerrar and Cancelar, with the time prominently displayed and a progress bar), shown first while there is a session; subject list with ▶. A new user sees the first-steps guide (RN106).
+- **Calendário (Calendar), `/calendario`:** RN99 to RN104.
+- **Matérias (Subjects), `/materias`:** goals (name, acronym, exam date, actions), the subjects of each one (color, name, weight when in the plan, share of topics seen, actions) and, inside each subject, its topics. Buttons to import an exam, create a goal and choose the subjects of the month, plus the "Mostrar arquivados" toggle. The old addresses (`/plano`, `/topicos`, `/cadastro`) lead to the new screens.
 - **Estatísticas (Statistics):** year selector, Jan–Dec and Ano tabs, total at the top, Table 01 and Table 02 side by side on desktop, and the "Lançar estudo manual" button.
 - **Configurações (Settings):** sections for time zone, sound, notifications, storage (persistence status) and backup (export and import).
 - **Visual style:** clean and neutral (shadcn default), indigo accent color, comfortable buttons and click targets, and each subject's color used for identification.
@@ -556,7 +556,7 @@ Marks are a separate table so that editing a topic on one device never discards 
 
 ### Weekly plan and pace
 - **RN71:** weeks run Monday to Sunday in the configured time zone. A week that crosses two months has two parts, each using the target of its own month.
-- **RN72 (quota):** remaining time of the subject at the start of the part × (days of the part ÷ days left in the month at the start of the part). For goals with the exam in that month, days count only up to the day before the exam. Only plan subjects have quotas. Quotas are never stored.
+- **RN72 (quota):** remaining time of the subject at the start of the part × (days of the part ÷ days left in the month at the start of the part). With study hours defined (RN99), each day weighs its study minutes instead of 1. For goals with the exam in that month, days count only up to the day before the exam. Only plan subjects have quotas. Quotas are never stored.
 - **RN73:** what was studied beyond or below the quota is absorbed in the next week. Changing target, weights, plan or pace recalculates at once.
 - **RN74 (`umaPorVez`):** the week's total (sum of the RN72 quotas) goes to the first subject in the queue until its monthly target is complete; the rest goes to the next. Queue, computed at the start of the part: subjects started in the month and not completed, highest share of the monthly target first; then highest weight and table order.
 - **RN75 (`equilibrado`, default):** every subject keeps its RN72 quota. Order: lowest share of the quota done first.
@@ -565,8 +565,21 @@ Marks are a separate table so that editing a topic on one device never discards 
 
 ### What to study now
 - **RN78:** first, subjects with a due review (oldest first), even without a quota; then the order of the pace. Ties: highest weight, then table order. Each subject appears once, with the reason and the topic, if any. With every quota done, it suggests getting ahead on what is left in the month.
-- **RN79:** "Estudar esta" does the same as the ▶ of the list, with the same blocks. The timer still opens with no subject selected. Next to it, the topic can be marked as seen or reviewed.
+- **RN79:** "Começar", in a suggestion, does the same as the ▶ of the list, with the same blocks. The timer still opens with no subject selected. Next to it, the topic can be marked as seen or reviewed.
 - **RN80:** without a monthly target only reviews are suggested, with the notice to define the target.
+
+### Study calendar and simplification
+Approved by the user on 2026-12-25, in the same pull request as delivery 1. The calendar is optional and always computed: only the hours and the adjusted days are stored.
+
+- **RN99 (hours):** the user states the hours of each weekday, once (0 to 24 h, stored in minutes; at least one day above zero). Without them there is no calendar and "Estudo de hoje" suggests by RN78. They can be removed at any time.
+- **RN100 (adjusted day):** any day from today on can have its own hours or be a day off (0), and can go back to the standard. A day off gets no plan, but studying on it is allowed and counts normally.
+- **RN101 (distribution):** from today to the end of the next month, day by day: first the reviews due up to that day (oldest first, 20 minutes each), then the subjects, chosen by the pace, up to the hours of the day and the quota of the week (RN72). Today, what was already studied is subtracted from the hours. Reviews that do not fit go to the following day with hours. Only the next review of each topic is known. A subject gets nothing from the exam day on.
+- **RN102 (blocks):** the day is divided in blocks of up to 1 h, multiples of 5 minutes, without leftovers under 15 minutes; blocks of the same subject on a day are shown together. With "Uma matéria por vez" the same subject may fill the day.
+- **RN103 (readjustment):** recomputed on every study, mark, setting and day change. What was not studied goes to the next days, without exceeding their hours. The next month starts from its own full target: nothing is carried over. When the rest of the month does not fit, the screen says how many hours are left out and suggests more hours or a lower target.
+- **RN104 (display):** opens on the week, with a button for the month. Past days show what was actually studied; today shows what was studied and what is left. Tapping a day shows its details and allows adjusting its hours. Future days show only subjects and reviews: the app does not know how long a topic takes.
+- **RN105 (today):** with a calendar, "Estudo de hoje" lists the plan of today, each item with "Começar", which starts the timer with the planned minutes. When today's plan is done it says so and offers to get ahead. On a day off it says so and still offers suggestions.
+- **RN106 (first steps):** without any subject, Hoje shows a guide: (1) import an exam or type goal, acronym and subjects, one per line, which enter the plan; (2) hours of each weekday (optional) and monthly target, suggested from the hours (hours of a week × 52 ÷ 12, rounded down); (3) done. A user with subjects and no target sees step 2.
+- **RN107:** creating a subject offers "Estudar neste mês", on by default, which puts it in the plan with weight 1.
 
 ### Projection, final stretch and proportional target (delivery 2)
 - **RN81:** only for goals with a future exam date. Simulates the weeks up to the day before the exam, assuming quotas are met, with the current target, weights and pace. Unseen topics are spread in order, in proportion to the hours of each week. Subjects outside the plan are shown with no hours.
@@ -586,7 +599,7 @@ Marks are a separate table so that editing a topic on one device never discards 
 JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, sigla, dataProva?, descontoPorErro?) and `materias[]` (nome, descricao?, bloco?, `topicos[]` with id, codigo?, titulo, prioridade?, equivaleA?). Optional fields accept null or absence. Limits: 5 MB, 100 subjects, 5,000 topics; unknown or invalid fields reject the whole file, saying where. The order in the file is the study order.
 - **RN89:** a preview shows what will be created, linked, changed and archived. Nothing is written before confirmation. If the goal already has topics, a copy of the data is required first.
 - **RN90:** the goal is found by its acronym; another existing goal may be chosen to receive the file, keeping its acronym (delivery 2). An archived goal must be unarchived first. Date and discount of the file are changes to accept; an absent field erases nothing.
-- **RN91:** subjects are found by code. The others are linked by hand to an existing subject, which receives the new name, or created. An existing description is kept. New subjects do not enter the plan by themselves.
+- **RN91:** subjects are found by code. The others are linked by hand to an existing subject, which receives the new name, or created. An existing description is kept. The checkbox "Estudar as matérias novas neste mês", on by default, puts the new subjects in the plan with weight 1.
 - **RN92 (delivery 2):** the same `id` links directly; `equivaleA` and equal titles are proposals; the rest is linked by hand. A linked topic keeps its marks and questions and receives the new text. In delivery 1, a goal that already has topics only accepts a file containing all of their ids.
 - **RN93:** a topic keeps every equivalent id, so importing the same file again asks nothing and duplicates nothing.
 - **RN94 (delivery 2):** a topic split in several, or several merged in one, inherits nothing automatically; the user chooses.
@@ -595,14 +608,16 @@ JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, s
 
 ### Format, update and joining
 - **RN97 (update):** when the app finds data in format 1, it converts nothing until the user downloads a copy in format 1 (or explicitly goes on without it, if the copy fails). The conversion is a single transaction; other open tabs reload afterwards. An empty database is converted without asking.
-- **RN98 (joining):** topics follow RN56 and marks and questions follow RN55. Topics with an equivalent id, or created on each device in the same subject with the same title, become one, keeping the marks and questions of both. Joining a format 1 file keeps the new fields of this device. Pace, intervals and other settings are always this device's; the adjusted target follows the monthly target.
+- **RN98 (joining):** topics follow RN56 and marks and questions follow RN55. Topics with an equivalent id, or created on each device in the same subject with the same title, become one, keeping the marks and questions of both. Joining a format 1 file keeps the new fields of this device. Pace, intervals and other settings are always this device's; the study hours and adjusted days too, except when this device has no hours: then both come from the backup; the adjusted target follows the monthly target.
 
 ### Requirements
-- **RF13 – Exam data and topics:** RN62 to RN67. **RF14 – Exam file:** RN89 to RN96. **RF15 – Reviews:** RN68 to RN70. **RF16 – Weekly plan, pace, suggestion and projection:** RN71 to RN85. **RF17 – Questions:** RN86 to RN88.
+- **RF13 – Exam data and topics:** RN62 to RN67. **RF14 – Exam file:** RN89 to RN96. **RF15 – Reviews:** RN68 to RN70. **RF16 – Weekly plan, pace, suggestion and projection:** RN71 to RN85. **RF17 – Questions:** RN86 to RN88. **RF18 – Calendar and first steps:** RN99 to RN107.
 - *Acceptance:*
   - 6 h left and 21 days on Monday give a 2 h quota; studying nothing gives 3 h the next Monday, and studying 4 h gives 1 h.
   - With A 6 h, B 3 h and C 3 h left and 21 days: 2 h, 1 h and 1 h (`equilibrado` and `alternar`) or A 4 h (`umaPorVez`); after those 4 h, the next week is A 2 h and B 2 h.
   - A 20-minute review of C on Sunday does not take A from the front of the queue.
+  - With 2 h from Monday to Friday and quotas of 4 h, 3 h and 2 h, the week fills Monday to Thursday and 1 h of Friday; missing Tuesday fills Friday and sends 1 h to the next Monday, and no day exceeds 2 h.
+  - A day off receives nothing and a study on it reduces the following days.
   - Data in format 1 opens intact after the update; joining twice changes nothing.
   - Three complete scenarios (exam with date, own topics with no exam, subjects only) work in the three paces.
 
