@@ -1,29 +1,17 @@
-import { useLiveQuery } from 'dexie-react-hooks'
 import { PencilIcon } from 'lucide-react'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { AvisoErro } from '@/components/AvisoErro'
 import { CabecalhoPagina } from '@/components/CabecalhoPagina'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { definirMetaMensal, obterConfiguracoes } from '@/db/configuracoesRepositorio'
-import { listarMaterias } from '@/db/materiasRepositorio'
-import { listarObjetivos } from '@/db/objetivosRepositorio'
-import {
-  alterarPeso,
-  listarPlanejamento,
-  removerDoPlanejamento,
-} from '@/db/planejamentoRepositorio'
-import { listarRegistrosDoIntervalo } from '@/db/registrosRepositorio'
-import {
-  calcularPainel,
-  montarLinhasPlanejamento,
-  somarSegundosPorMateria,
-} from '@/domain/calculos'
-import { dataNoFuso, intervaloDoMes, mesNoFuso } from '@/domain/tempo'
-import { FUSO_PADRAO } from '@/lib/fuso'
-import { useAgora } from '@/lib/useAgora'
-import { useExecutar } from '@/lib/useExecutar'
+import { definirMetaMensal } from '@/db/configuracoesRepositorio'
+import { alterarPeso, removerDoPlanejamento } from '@/db/planejamentoRepositorio'
+import { calcularPainel } from '@/domain/calculos'
 import { CardCronometro } from '@/features/cronometro/CardCronometro'
+import { CardSugestoes } from '@/features/plano/CardSugestoes'
+import { useDadosPlanejamento } from '@/features/plano/useDadosPlanejamento'
+import { usePlanoSemanal } from '@/features/plano/usePlanoSemanal'
+import { useExecutar } from '@/lib/useExecutar'
 import { DialogoPlanejamento } from './DialogoPlanejamento'
 import { PainelIndicadores } from './PainelIndicadores'
 import { TabelaPlanejamento } from './TabelaPlanejamento'
@@ -34,47 +22,16 @@ const BotaoSeed = import.meta.env.DEV
   : null
 
 export function PaginaPrincipal() {
-  const agora = useAgora()
-  const configuracoes = useLiveQuery(obterConfiguracoes)
-  const planejamento = useLiveQuery(listarPlanejamento)
-  const materias = useLiveQuery(listarMaterias)
-  const objetivos = useLiveQuery(listarObjetivos)
+  const dados = useDadosPlanejamento()
+  const plano = usePlanoSemanal(dados)
+  const { carregando, hoje, planejamento, metaMensalHoras, totalSeg, linhas } = dados
   const [editandoPlano, setEditandoPlano] = useState(false)
   const { erro, executar, limparErro } = useExecutar()
 
-  const fuso = configuracoes?.fusoHorario ?? FUSO_PADRAO
-  const hoje = dataNoFuso(agora, fuso)
-  // O mês vem do relógio no fuso configurado: a consulta muda sozinha na virada (RN12).
-  const { inicio, fim } = intervaloDoMes(mesNoFuso(agora, fuso))
-  const registros = useLiveQuery(() => listarRegistrosDoIntervalo(inicio, fim), [inicio, fim])
-  const metaMensalHoras = configuracoes?.metaMensalHoras ?? null
-
-  const soma = useMemo(
-    () => somarSegundosPorMateria(registros ?? [], { inicio, fim }),
-    [registros, inicio, fim],
-  )
-  const linhas = useMemo(
-    () =>
-      montarLinhasPlanejamento({
-        planejamento: planejamento ?? [],
-        materias: materias ?? [],
-        objetivos: objetivos ?? [],
-        segundosPorMateria: soma.porMateria,
-        metaMensalHoras,
-      }),
-    [planejamento, materias, objetivos, soma, metaMensalHoras],
-  )
   const painel = useMemo(
-    () => calcularPainel(metaMensalHoras, soma.totalSeg, linhas.length),
-    [metaMensalHoras, soma, linhas.length],
+    () => calcularPainel(metaMensalHoras, totalSeg, linhas.length),
+    [metaMensalHoras, totalSeg, linhas.length],
   )
-
-  const carregando =
-    configuracoes === undefined ||
-    planejamento === undefined ||
-    materias === undefined ||
-    objetivos === undefined ||
-    registros === undefined
 
   return (
     <>
@@ -101,7 +58,15 @@ export function PaginaPrincipal() {
             }}
           />
 
-          <CardCronometro materias={linhas} />
+          <div className="grid items-start gap-x-6 xl:grid-cols-2">
+            <CardCronometro materias={linhas} />
+            <CardSugestoes
+              plano={plano}
+              temMeta={metaMensalHoras !== null}
+              planoVazio={linhas.length === 0}
+              limite={3}
+            />
+          </div>
 
           <Card>
             <CardHeader className="flex flex-wrap items-center justify-between gap-2">

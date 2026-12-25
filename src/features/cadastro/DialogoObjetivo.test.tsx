@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/db/banco'
@@ -75,5 +75,37 @@ describe('DialogoObjetivo', () => {
       expect(onFechar).toHaveBeenCalled()
     })
     expect(await db.objetivos.get(objetivo.id)).toMatchObject({ nome: 'PF 2026', sigla: 'PF' })
+  })
+
+  it('grava, corrige e limpa os dados do concurso (RN62)', async () => {
+    const usuario = userEvent.setup()
+    const { unmount } = render(<DialogoObjetivo onFechar={vi.fn()} />)
+    await usuario.type(screen.getByLabelText('Nome'), 'ANPD')
+    await usuario.type(screen.getByLabelText('Sigla'), 'ANPD')
+    fireEvent.change(screen.getByLabelText(/Data da prova/), { target: { value: '2027-04-18' } })
+    await usuario.type(screen.getByLabelText(/Desconto por erro/), 'x')
+    await usuario.click(screen.getByRole('button', { name: 'Criar objetivo' }))
+    expect(screen.getByText('Informe um número de 0 a 1.')).toBeInTheDocument()
+    await usuario.clear(screen.getByLabelText(/Desconto por erro/))
+    await usuario.type(screen.getByLabelText(/Desconto por erro/), '0,25')
+    await usuario.click(screen.getByRole('button', { name: 'Criar objetivo' }))
+    await waitFor(async () => {
+      expect(await db.objetivos.toArray()).toMatchObject([
+        { dataProva: '2027-04-18', descontoPorErro: 0.25 },
+      ])
+    })
+    unmount()
+
+    const [objetivo] = await db.objetivos.toArray()
+    render(<DialogoObjetivo {...(objetivo ? { objetivo } : {})} onFechar={vi.fn()} />)
+    expect(screen.getByLabelText(/Desconto por erro/)).toHaveValue('0,25')
+    fireEvent.change(screen.getByLabelText(/Data da prova/), { target: { value: '' } })
+    await usuario.clear(screen.getByLabelText(/Desconto por erro/))
+    await usuario.click(screen.getByRole('button', { name: 'Salvar' }))
+    await waitFor(async () => {
+      expect(await db.objetivos.toArray()).toMatchObject([
+        { nome: 'ANPD', dataProva: null, descontoPorErro: null },
+      ])
+    })
   })
 })

@@ -1,11 +1,18 @@
 import { expect, test } from '@playwright/test'
 
-test('navega entre as 4 telas pela barra lateral', async ({ page }) => {
+test('navega entre as 6 telas pela barra lateral', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Navegação principal' })
-  for (const titulo of ['Cadastro', 'Estatísticas', 'Configurações', 'Principal']) {
+  for (const titulo of [
+    'Plano',
+    'Tópicos',
+    'Cadastro',
+    'Estatísticas',
+    'Configurações',
+    'Principal',
+  ]) {
     await nav.getByRole('link', { name: titulo }).click()
     await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
   }

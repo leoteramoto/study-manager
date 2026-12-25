@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
 // Revisão automática de acessibilidade (WCAG 2.1 A e AA, inclusive contraste)
-// nas 4 telas e nos diálogos principais, nos temas claro e escuro.
+// nas 6 telas e nos diálogos principais, nos temas claro e escuro.
 test.use({ timezoneId: 'America/Sao_Paulo' })
 
 async function semViolacoes(page: Page, contexto: string) {
@@ -43,7 +43,24 @@ async function prepararDados(page: Page) {
   await materia.getByRole('button', { name: 'Criar matéria' }).click()
   await expect(materia).toBeHidden()
 
+  // Dois tópicos, um deles com a revisão atrasada.
+  await page.getByRole('link', { name: 'Tópicos' }).first().click()
+  await page.getByRole('button', { name: /^Matemática/ }).click()
+  await page.getByRole('button', { name: 'Colar lista' }).click()
+  const lista = page.getByRole('dialog', { name: 'Colar lista de tópicos' })
+  await lista.getByLabel('Tópicos').fill('Porcentagem\nJuros compostos')
+  await lista.getByRole('button', { name: 'Adicionar 2 tópicos' }).click()
+  await expect(lista).toBeHidden()
+  await page.getByRole('button', { name: 'Mais ações: Porcentagem' }).click()
+  await page.getByRole('menuitem', { name: 'Vi em outra data' }).click()
+  const teoria = page.getByRole('dialog', { name: 'Data da teoria' })
+  await teoria.getByLabel('Data').fill('2026-01-05')
+  await teoria.getByRole('button', { name: 'Salvar' }).click()
+  await expect(teoria).toBeHidden()
+
   await page.getByRole('link', { name: 'Principal' }).first().click()
+  await page.getByLabel(/^Meta mensal/).fill('20')
+  await page.getByLabel(/^Meta mensal/).press('Enter')
   await page.getByRole('button', { name: 'Editar planejamento' }).click()
   const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
   await plano.getByLabel('Matemática-PF').check()
@@ -68,6 +85,8 @@ for (const tema of ['light', 'dark'] as const) {
 
     for (const [rota, titulo] of [
       ['./#/', 'Principal'],
+      ['./#/plano', 'Plano'],
+      ['./#/topicos', 'Tópicos'],
       ['./#/cadastro', 'Cadastro'],
       ['./#/estatisticas', 'Estatísticas'],
       ['./#/configuracoes', 'Configurações'],
@@ -78,6 +97,27 @@ for (const tema of ['light', 'dark'] as const) {
       await page.waitForLoadState('networkidle')
       await semViolacoes(page, titulo)
     }
+
+    await page.goto('./#/topicos')
+    await page.getByRole('button', { name: /^Matemática/ }).click()
+    await expect(page.getByText(/revisão atrasada/)).toBeVisible()
+    await semViolacoes(page, 'Tópicos com a matéria aberta')
+    await page.getByTestId('arquivo-edital').setInputFiles({
+      name: 'edital.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          app: 'study-manager',
+          tipo: 'edital',
+          versao: 1,
+          objetivo: { nome: 'Polícia Federal', sigla: 'PF', dataProva: '2099-04-18' },
+          materias: [{ nome: 'Raciocínio lógico', topicos: [] }],
+        }),
+      ),
+    })
+    await expect(page.getByRole('dialog', { name: /^Importar edital/ })).toBeVisible()
+    await semViolacoes(page, 'diálogo Importar edital')
+    await page.keyboard.press('Escape')
 
     await page.goto('./#/')
     await page.getByRole('button', { name: 'Editar planejamento' }).click()
@@ -106,6 +146,8 @@ test('em 360 px, nenhuma tela tem rolagem horizontal da página (as tabelas rola
   await page.setViewportSize({ width: 360, height: 740 })
   for (const [rota, titulo] of [
     ['./#/', 'Principal'],
+    ['./#/plano', 'Plano'],
+    ['./#/topicos', 'Tópicos'],
     ['./#/cadastro', 'Cadastro'],
     ['./#/estatisticas', 'Estatísticas'],
     ['./#/configuracoes', 'Configurações'],

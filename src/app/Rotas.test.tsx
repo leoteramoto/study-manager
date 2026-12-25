@@ -31,12 +31,19 @@ describe('navegação', () => {
     expect(document.title).toBe('Principal · Study Manager')
   })
 
-  it('navega entre as 4 telas pela barra lateral', async () => {
+  it('navega entre as 6 telas pela barra lateral', async () => {
     const usuario = userEvent.setup()
     renderizar()
     const nav = screen.getByRole('navigation', { name: 'Navegação principal' })
 
-    for (const titulo of ['Cadastro', 'Estatísticas', 'Configurações', 'Principal']) {
+    for (const titulo of [
+      'Plano',
+      'Tópicos',
+      'Cadastro',
+      'Estatísticas',
+      'Configurações',
+      'Principal',
+    ]) {
       const link = Array.from(nav.querySelectorAll('a')).find((a) => a.textContent === titulo)
       expect(link).toBeDefined()
       await usuario.click(link as HTMLAnchorElement)
