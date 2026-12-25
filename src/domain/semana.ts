@@ -1,7 +1,7 @@
 // Plano da semana e ritmo de estudo (RN71–RN77). Funções puras: a cota nunca é
 // gravada, e por isso o plano se readapta sozinho a partir dos registros.
 import type { LinhaPlanejamento, RegistroParaSoma } from './calculos'
-import { contarDias, somarDias } from './tempo'
+import { somarDias } from './tempo'
 
 export type Ritmo = 'umaPorVez' | 'equilibrado' | 'alternar'
 
@@ -54,6 +54,14 @@ export interface EntradaSemana {
   provas: ReadonlyMap<string, string | null>
   ritmo: Ritmo
   hoje: string
+  /** Minutos de estudo de cada dia (RN99); ausente = todos os dias valem igual. */
+  pesoDoDia?: (data: string) => number
+}
+
+function somarPesos(inicio: string, fim: string, pesoDoDia: (data: string) => number): number {
+  let soma = 0
+  for (let dia = inicio; dia <= fim; dia = somarDias(dia, 1)) soma += pesoDoDia(dia)
+  return soma
 }
 
 /** Segundos por matéria antes e a partir do início da parte, só no mês dela. */
@@ -81,7 +89,8 @@ function porFila(a: CotaMateria, b: CotaMateria): number {
 
 /**
  * Cotas da semana, na ordem da tabela (RN72, RN74). `[]` sem meta mensal.
- * No mês da prova, os dias contam só até a véspera dela.
+ * No mês da prova, os dias contam só até a véspera dela. Com horas de estudo
+ * definidas, cada dia vale os minutos dele.
  */
 export function calcularCotas({
   linhas,
@@ -89,6 +98,7 @@ export function calcularCotas({
   provas,
   ritmo,
   hoje,
+  pesoDoDia = () => 1,
 }: EntradaSemana): CotaMateria[] {
   const parte = parteDaSemana(hoje)
   const { antes, naSemana } = somarNoMes(registros, parte)
@@ -101,11 +111,15 @@ export function calcularCotas({
     const vespera = prova && prova > hoje ? somarDias(prova, -1) : parte.fimMes
     const limite = vespera < parte.fimMes ? vespera : parte.fimMes
     const fim = parte.fim < limite ? parte.fim : limite
+    const pesoRestante = somarPesos(parte.inicio, limite, pesoDoDia)
     return [
       {
         linha,
         posicao,
-        cotaSeg: (inicialSeg * contarDias(parte.inicio, fim)) / contarDias(parte.inicio, limite),
+        cotaSeg:
+          pesoRestante === 0
+            ? 0
+            : (inicialSeg * somarPesos(parte.inicio, fim, pesoDoDia)) / pesoRestante,
         inicialSeg,
         feitoSeg,
         adiantamento: Math.min(1, antesSeg / linha.metaSeg),
