@@ -10,7 +10,7 @@ import type { Materia, Registro } from '@/db/tipos'
 import { iniciarSessao, obterSessao } from '@/db/sessaoRepositorio'
 import { renderizarComCronometro } from '@/test/comCronometro'
 import { criarLiderancaManual } from '@/features/cronometro/motor/lideranca'
-import { PaginaPrincipal } from './PaginaPrincipal'
+import { PaginaHoje } from './PaginaHoje'
 
 const H = 3600
 
@@ -61,10 +61,7 @@ async function findByTextNaTabela(texto: string): Promise<HTMLElement> {
 
 /** Linha da matéria, achada pelo botão que leva o código dela. */
 function buscarLinha(codigo: string): HTMLElement | null {
-  return (
-    screen.queryByRole('button', { name: `Remover ${codigo} do planejamento` })?.closest('tr') ??
-    null
-  )
+  return screen.queryByRole('button', { name: `Estudar ${codigo} agora` })?.closest('tr') ?? null
 }
 
 function linhaDe(codigo: string): HTMLElement {
@@ -83,28 +80,74 @@ function celulas(codigo: string): string[] {
     .map((c) => c.textContent)
 }
 
-describe('PaginaPrincipal', () => {
-  it('sem meta e sem planejamento mostra os avisos e "—" (RN13)', async () => {
-    renderizarComCronometro(<PaginaPrincipal />)
-    expect(await screen.findByText('Defina a meta mensal')).toBeInTheDocument()
-    expect(screen.getByText(/Nenhuma matéria no planejamento/)).toBeInTheDocument()
-    const painel = screen.getByRole('region', { name: 'Indicadores do mês' })
-    expect(painel).toHaveTextContent('Tempo restante—')
-    expect(painel).toHaveTextContent('% concluída—')
+describe('PaginaHoje', () => {
+  it('app vazio: o guia cria as matérias, sugere a meta e monta o dia (RN106)', async () => {
+    const usuario = userEvent.setup()
+    renderizarComCronometro(<PaginaHoje />)
+    await usuario.type(await screen.findByLabelText('Concurso ou objetivo'), 'Polícia Federal')
+    await usuario.type(screen.getByLabelText('Sigla'), 'pf')
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Escreva pelo menos uma matéria.')
+    expect(await db.objetivos.count()).toBe(0)
+    await usuario.type(
+      screen.getByLabelText('Matérias, uma por linha'),
+      'Português{Enter}Direito{Enter}{Enter}português',
+    )
+    await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
+
+    expect(await screen.findByText('Passo 2 de 2')).toBeInTheDocument()
+    expect((await db.materias.toArray()).map((m) => m.codigo).sort()).toEqual([
+      'Direito-PF',
+      'Português-PF',
+    ])
+    expect(await db.planejamento.count()).toBe(2)
+    for (const dia of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']) {
+      await usuario.type(screen.getByLabelText(dia), '1h30')
+    }
+    // 10h30 por semana × 52 ÷ 12 = 45,5.
+    expect(screen.getByLabelText('Meta do mês (horas)')).toHaveValue('45')
+    await usuario.click(screen.getByRole('button', { name: 'Começar a usar' }))
+
+    const lista = await screen.findByRole('list', { name: 'Estudos de hoje' })
+    expect(screen.getByText('Faltam 1h30 para fechar o dia.')).toBeInTheDocument()
+    expect(within(lista).getAllByRole('listitem')).toHaveLength(2)
+    expect(await db.configuracoes.get('app')).toMatchObject({
+      metaMensalHoras: 45,
+      minutosPorDia: Array<number>(7).fill(90),
+    })
+  })
+
+  it('guia: horas inválidas são recusadas, e só a meta também serve', async () => {
+    await cenario()
+    const usuario = userEvent.setup()
+    renderizarComCronometro(<PaginaHoje />)
+    await usuario.click(await screen.findByRole('button', { name: 'Começar a usar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Informe as horas de algum dia')
+    await usuario.type(screen.getByLabelText('Segunda'), 'duas')
+    await usuario.click(screen.getByRole('button', { name: 'Começar a usar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('como 2, 1,5 ou 1h30')
+    await usuario.clear(screen.getByLabelText('Segunda'))
+    await usuario.type(screen.getByLabelText('Meta do mês (horas)'), '40')
+    await usuario.click(screen.getByRole('button', { name: 'Começar a usar' }))
+    expect(await screen.findByText(/Nenhuma matéria neste mês/)).toBeInTheDocument()
+    expect(await db.configuracoes.get('app')).toMatchObject({
+      metaMensalHoras: 40,
+      minutosPorDia: null,
+    })
   })
 
   it('com meta e planejamento vazio calcula % e restante com todo o tempo do mês', async () => {
     const { mat } = await cenario()
     await definirMetaMensal(100)
     await db.registros.add(registro(mat, hojeEmBrasilia(), 3 * H))
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
-    expect(await screen.findByText('Adicione matérias ao planejamento')).toBeInTheDocument()
-    const painel = screen.getByRole('region', { name: 'Indicadores do mês' })
+    expect(await screen.findByText(/Nenhuma matéria neste mês/)).toBeInTheDocument()
+    const painel = screen.getByRole('region', { name: 'Resumo do mês' })
     await waitFor(() => {
-      expect(painel).toHaveTextContent('% concluída3%')
+      expect(painel).toHaveTextContent('3%')
     })
-    expect(painel).toHaveTextContent('Tempo restante97h00')
+    expect(painel).toHaveTextContent('faltam 97h00')
   })
 
   it('99,6% da meta aparece como 99% na tabela e no painel', async () => {
@@ -113,16 +156,14 @@ describe('PaginaPrincipal', () => {
     await definirMetaMensal(10)
     // 99,6% de 10 h = 9h57m36s.
     await db.registros.add(registro(mat, hojeEmBrasilia(), 0.996 * 10 * H))
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
     await esperarLinha('Matemática-PF')
     await waitFor(() => {
       expect(celulas('Matemática-PF')[1]).toBe('99%')
     })
-    expect(celulas('Matemática-PF')[5]).toBe('0h03')
-    expect(screen.getByRole('region', { name: 'Indicadores do mês' })).toHaveTextContent(
-      '% concluída99%',
-    )
+    expect(celulas('Matemática-PF')[4]).toBe('0h03')
+    expect(screen.getByRole('region', { name: 'Resumo do mês' })).toHaveTextContent('99%')
   })
 
   it('RF03: pesos 2, 1 e 1 com 100 h e recálculo para 80 h sem recarregar', async () => {
@@ -131,22 +172,23 @@ describe('PaginaPrincipal', () => {
     await alterarPeso(mat.id, 2)
     await definirMetaMensal(100)
     const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
     await esperarLinha('Matemática-PF')
-    expect(celulas('Matemática-PF')[4]).toBe('50h00')
-    expect(celulas('Direito-PF')[4]).toBe('25h00')
-    expect(celulas('Português-CF')[4]).toBe('25h00')
+    expect(celulas('Matemática-PF')[3]).toBe('50h00')
+    expect(celulas('Direito-PF')[3]).toBe('25h00')
+    expect(celulas('Português-CF')[3]).toBe('25h00')
 
-    const meta = screen.getByLabelText('Meta mensal (horas)')
+    await usuario.click(screen.getByRole('button', { name: 'Mudar meta' }))
+    const meta = screen.getByLabelText('Meta do mês (horas)')
     await usuario.clear(meta)
     await usuario.type(meta, '80{Enter}')
 
     await waitFor(() => {
-      expect(celulas('Matemática-PF')[4]).toBe('40h00')
+      expect(celulas('Matemática-PF')[3]).toBe('40h00')
     })
-    expect(celulas('Direito-PF')[4]).toBe('20h00')
-    expect(celulas('Português-CF')[4]).toBe('20h00')
+    expect(celulas('Direito-PF')[3]).toBe('20h00')
+    expect(celulas('Português-CF')[3]).toBe('20h00')
   })
 
   it('RF05: 20 h de meta e 30 h estudadas mostram 150% e "meta atingida"', async () => {
@@ -154,7 +196,7 @@ describe('PaginaPrincipal', () => {
     await definirPlanejamento([mat.id])
     await definirMetaMensal(20)
     await db.registros.add(registro(mat, hojeEmBrasilia(), 30 * H))
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
     await esperarLinha('Matemática-PF')
     await waitFor(() => {
@@ -162,8 +204,8 @@ describe('PaginaPrincipal', () => {
     })
     const linha = celulas('Matemática-PF')
     expect(linha[0]).toBe('Matemática PFMeta atingida')
-    expect(linha[3]).toBe('30h00')
-    expect(linha[5]).toBe('0h00')
+    expect(linha[2]).toBe('30h00')
+    expect(linha[4]).toBe('0h00')
     // A barra não passa de 100%.
     expect(within(linhaDe('Matemática-PF')).getByTestId('barra-progresso')).toHaveStyle({
       width: '100%',
@@ -176,10 +218,10 @@ describe('PaginaPrincipal', () => {
     await definirPlanejamento([mat.id, dir.id, port.id])
     await definirMetaMensal(10) // 600 min × 1/7 = 85,7 min.
     await alterarPeso(mat.id, 5)
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
     await esperarLinha('Direito-PF')
     await waitFor(() => {
-      expect(celulas('Direito-PF').slice(3, 6)).toEqual(['0h00', '1h25', '1h25'])
+      expect(celulas('Direito-PF').slice(2, 5)).toEqual(['0h00', '1h25', '1h25'])
     })
   })
 
@@ -189,7 +231,7 @@ describe('PaginaPrincipal', () => {
     await iniciarSessao(mat.id, 60)
     const lideranca = criarLiderancaManual({ papel: 'lider', modo: 'sucessao' })
     const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />, { lideranca })
+    renderizarComCronometro(<PaginaHoje />, { lideranca })
     await findByTextNaTabela('Estudando')
     expect(linhaDe('Matemática-PF')).toHaveAttribute('aria-current', 'true')
     expect(linhaDe('Direito-PF')).not.toHaveAttribute('aria-current')
@@ -200,8 +242,9 @@ describe('PaginaPrincipal', () => {
   it('o botão da linha inicia na hora, com os minutos do campo, e bloqueia os outros', async () => {
     const { mat, dir } = await cenario()
     await definirPlanejamento([mat.id, dir.id])
+    await definirMetaMensal(10)
     const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
     const estudar = (codigo: string) =>
       screen.getByRole('button', { name: `Estudar ${codigo} agora` })
     await esperarLinha('Direito-PF')
@@ -242,7 +285,7 @@ describe('PaginaPrincipal', () => {
     const antes = await obterSessao()
     const lideranca = criarLiderancaManual({ papel: 'lider', modo: 'sucessao' })
     const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />, { lideranca })
+    renderizarComCronometro(<PaginaHoje />, { lideranca })
     await usuario.click(await screen.findByRole('button', { name: 'Trocar matéria' }))
     const dialogo = await screen.findByRole('dialog', { name: 'Trocar a matéria do estudo' })
     const botao = within(dialogo).getByRole('button', { name: 'Trocar matéria' })
@@ -271,7 +314,7 @@ describe('PaginaPrincipal', () => {
     await definirPlanejamento([mat.id])
     await iniciarSessao(mat.id, 60)
     const lideranca = criarLiderancaManual({ papel: 'lider', modo: 'sucessao' })
-    renderizarComCronometro(<PaginaPrincipal />, { lideranca })
+    renderizarComCronometro(<PaginaHoje />, { lideranca })
     await screen.findByRole('button', { name: 'Pausar' })
     expect(screen.queryByRole('button', { name: 'Trocar matéria' })).not.toBeInTheDocument()
   })
@@ -285,7 +328,7 @@ describe('PaginaPrincipal', () => {
     )
     if (!contab) throw new Error('sem contabilidade')
     await db.registros.add(registro(contab, hojeEmBrasilia(), 2 * H))
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
     await esperarLinha('Matemática-PF')
     const codigos = screen
@@ -293,63 +336,40 @@ describe('PaginaPrincipal', () => {
       .slice(1)
       .map((r) => within(r).getAllByRole('cell')[0]?.textContent)
     expect(codigos).toEqual(['Matemática PF', 'Direito PF', 'Português CF'])
-    const painel = screen.getByRole('region', { name: 'Indicadores do mês' })
+    const painel = screen.getByRole('region', { name: 'Resumo do mês' })
     await waitFor(() => {
-      expect(painel).toHaveTextContent('Estudado no mês2h00')
+      expect(painel).toHaveTextContent('2h00 de 10h00 neste mês')
     })
-    expect(painel).toHaveTextContent('% concluída20%')
+    expect(painel).toHaveTextContent('20%')
   })
 
-  it('peso: arredonda 1,25 para 1,3; zero é rejeitado e vazio volta ao valor anterior', async () => {
-    const { mat } = await cenario()
-    await definirPlanejamento([mat.id])
-    const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />)
-
-    const peso = await screen.findByLabelText('Peso de Matemática-PF')
-    await usuario.clear(peso)
-    await usuario.type(peso, '1,25{Enter}')
-    await waitFor(() => {
-      expect(peso).toHaveValue('1,3')
-    })
-
-    await usuario.clear(peso)
-    await usuario.type(peso, '0{Enter}')
-    expect(await screen.findByRole('alert')).toHaveTextContent('O peso deve ser no mínimo 0,1.')
-    expect(peso).toHaveValue('1,3')
-
-    await usuario.clear(peso)
-    await usuario.tab()
-    expect(peso).toHaveValue('1,3')
-
-    await usuario.clear(peso)
-    await usuario.type(peso, '5{Escape}')
-    expect(peso).toHaveValue('1,3')
-    expect((await db.planejamento.get(mat.id))?.peso).toBe(1.3)
-  })
-
-  it('meta mensal vazia volta ao último valor válido', async () => {
+  it('meta vazia é recusada e mantém o último valor válido', async () => {
+    await cenario()
     await definirMetaMensal(100)
     const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />)
-    const meta = await screen.findByLabelText('Meta mensal (horas)')
+    renderizarComCronometro(<PaginaHoje />)
+    await usuario.click(await screen.findByRole('button', { name: 'Mudar meta' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Meta do mês' })
+    const meta = within(dialogo).getByLabelText('Meta do mês (horas)')
     expect(meta).toHaveValue('100')
     await usuario.clear(meta)
-    await usuario.tab()
-    expect(meta).toHaveValue('100')
-    await usuario.type(meta, '{Control>}a{/Control}80.5{Enter}')
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Salvar' }))
+    expect(await within(dialogo).findByRole('alert')).toBeInTheDocument()
+    expect((await db.configuracoes.get('app'))?.metaMensalHoras).toBe(100)
+    await usuario.type(meta, '80.5{Enter}')
     await waitFor(() => {
-      expect(meta).toHaveValue('80,5')
+      expect(screen.getByRole('region', { name: 'Resumo do mês' })).toHaveTextContent('80h30')
     })
   })
 
-  it('edita o planejamento pelo dialog e remove pela linha', async () => {
+  it('escolhe e tira as matérias do mês pelo diálogo', async () => {
     await cenario()
+    await definirMetaMensal(10)
     const usuario = userEvent.setup()
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
-    await usuario.click(await screen.findByRole('button', { name: 'Editar planejamento' }))
-    const dialogo = await screen.findByRole('dialog', { name: 'Editar planejamento' })
+    await usuario.click(await screen.findByRole('button', { name: 'Escolher matérias do mês' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Escolher matérias do mês' })
     expect(within(dialogo).getByRole('group', { name: 'Polícia Federal (PF)' })).toBeInTheDocument()
     await usuario.click(await within(dialogo).findByLabelText('Matemática-PF'))
     await usuario.click(within(dialogo).getByLabelText('Português-CF'))
@@ -361,9 +381,10 @@ describe('PaginaPrincipal', () => {
     expect(await esperarLinha('Português-CF')).toBeInTheDocument()
     expect(linhaDe('Matemática-PF')).toBeInTheDocument()
 
-    await usuario.click(
-      screen.getByRole('button', { name: 'Remover Português-CF do planejamento' }),
-    )
+    await usuario.click(screen.getByRole('button', { name: 'Escolher matérias do mês' }))
+    const denovo = await screen.findByRole('dialog', { name: 'Escolher matérias do mês' })
+    await usuario.click(await within(denovo).findByLabelText('Português-CF'))
+    await usuario.click(within(denovo).getByRole('button', { name: 'Salvar' }))
     await waitFor(() => {
       expect(buscarLinha('Português-CF')).toBeNull()
     })
@@ -382,22 +403,22 @@ describe('PaginaPrincipal', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     // 30/11 23:59 em Rio Branco (UTC−5).
     vi.setSystemTime(new Date('2026-12-01T04:59:00Z'))
-    renderizarComCronometro(<PaginaPrincipal />)
+    renderizarComCronometro(<PaginaHoje />)
 
     await esperarLinha('Matemática-PF')
     await waitFor(() => {
-      expect(celulas('Matemática-PF')[3]).toBe('5h00')
+      expect(celulas('Matemática-PF')[2]).toBe('5h00')
     })
-    expect(screen.getByText('30 de novembro de 2026')).toBeInTheDocument()
+    expect(screen.getByText('segunda-feira, 30 de novembro')).toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(60_000)
     })
 
     await waitFor(() => {
-      expect(celulas('Matemática-PF')[3]).toBe('2h00')
+      expect(celulas('Matemática-PF')[2]).toBe('2h00')
     })
-    expect(screen.getByText('1 de dezembro de 2026')).toBeInTheDocument()
+    expect(screen.getByText('terça-feira, 1 de dezembro')).toBeInTheDocument()
   })
 })
 

@@ -86,7 +86,7 @@ describe('planejamento (RF03)', () => {
     const { cf, mat, port } = await criarCenario()
     await arquivarMateria(mat.id)
     await expect(definirPlanejamento([mat.id])).rejects.toThrow(
-      'A matéria Matemática-PF está arquivada e não pode entrar no planejamento.',
+      'A matéria Matemática-PF está arquivada e não pode entrar nas matérias do mês.',
     )
     await arquivarObjetivo(cf.id)
     await expect(definirPlanejamento([port.id])).rejects.toThrow('arquivada')
@@ -124,7 +124,7 @@ describe('peso (RN07)', () => {
     await definirPlanejamento([mat.id])
     expect(await alterarPeso(mat.id, 1)).toBe(1)
     await removerDoPlanejamento(mat.id)
-    await expect(alterarPeso(mat.id, 2)).rejects.toThrow('não está mais no planejamento')
+    await expect(alterarPeso(mat.id, 2)).rejects.toThrow('não está mais entre as')
   })
 })
 

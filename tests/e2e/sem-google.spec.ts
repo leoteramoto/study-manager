@@ -6,7 +6,7 @@ test('sem Client ID: nenhuma seção, indicador ou requisição do Google', asyn
   const proibidas = await vigiarGoogle(page)
   await prepararDados(page)
 
-  for (const rota of ['./#/', './#/cadastro', './#/estatisticas', './#/configuracoes']) {
+  for (const rota of ['./#/', './#/materias', './#/estatisticas', './#/configuracoes']) {
     await page.goto(rota)
     await page.waitForLoadState('networkidle')
     await expect(page.getByRole('button', { name: 'Reconectar Google Drive' })).toHaveCount(0)

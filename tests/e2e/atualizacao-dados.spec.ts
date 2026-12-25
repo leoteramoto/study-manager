@@ -121,9 +121,9 @@ test('RN97: pede a cópia antes de converter e mantém os dados', async ({ page,
   await expect(linha).toContainText('1h30')
   await expect(linha).toContainText('10h00')
   expect(await versaoDoBanco(page)).toBe(20)
-  await expect(outra.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(outra.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
 
   // Na próxima abertura, o app abre direto.
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
 })

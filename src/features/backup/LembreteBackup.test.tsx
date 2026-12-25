@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/db/banco'
 import { garantirConfiguracoesPadrao } from '@/db/configuracoesRepositorio'
+import { criarMateria } from '@/db/materiasRepositorio'
+import { criarObjetivo } from '@/db/objetivosRepositorio'
+import { lancarManual } from '@/db/registrosRepositorio'
 import { dbNuvem } from '@/db/bancoNuvem'
 import { formatarDataHoraNoFuso } from '@/domain/tempo'
 import { transformarEstadoNuvem } from '@/db/nuvemRepositorio'
@@ -20,6 +23,13 @@ beforeEach(async () => {
   await db.delete()
   await db.open()
   await garantirConfiguracoesPadrao()
+  const objetivo = await criarObjetivo({ nome: 'Polícia Federal', sigla: 'PF' })
+  const materia = await criarMateria(objetivo.id, {
+    nome: 'Direito',
+    descricao: '',
+    cor: '#4f46e5',
+  })
+  await lancarManual({ data: '2020-01-01', minutos: 30, materiaId: materia.id })
 })
 
 afterEach(() => {
@@ -37,6 +47,13 @@ describe('LembreteBackup (RN34)', () => {
       expect(screen.queryByRole('region', { name: 'Lembrete de backup' })).not.toBeInTheDocument()
     })
     expect(baixarArquivo).toHaveBeenCalledTimes(1)
+  })
+
+  it('não aparece enquanto não houver nenhum estudo registrado', async () => {
+    await db.registros.clear()
+    render(<LembreteBackup />)
+    await new Promise((resolver) => setTimeout(resolver, 100))
+    expect(screen.queryByRole('region', { name: 'Lembrete de backup' })).not.toBeInTheDocument()
   })
 
   it('aparece com backup de mais de 7 dias', async () => {

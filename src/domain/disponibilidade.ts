@@ -1,5 +1,6 @@
 // Horas de estudo por dia da semana e dias ajustados (RN99, RN100). Funções puras.
 import { z } from 'zod'
+import { interpretarNumeroBr } from './calculos'
 import { dataValida } from './tempo'
 
 export const MINUTOS_NO_DIA = 1440
@@ -66,4 +67,27 @@ export function sugerirMeta(minutosPorDia: readonly number[]): number | null {
   const minutos = minutosPorDia.reduce((soma, dia) => soma + dia, 0)
   if (minutos === 0) return null
   return Math.min(744, Math.max(1, Math.floor((minutos * 52) / (12 * 60))))
+}
+
+/** "2", "1,5", "1h30" ou "1:30" → minutos; vazio = 0; `null` = não é uma quantidade de horas. */
+export function interpretarHoras(texto: string): number | null {
+  const limpo = texto.trim().toLowerCase()
+  if (limpo === '') return 0
+  const soMinutos = /^(\d{1,4})\s*min$/.exec(limpo)
+  if (soMinutos) return Number(soMinutos[1])
+  const partes = /^(\d{1,2})\s*[h:]\s*(?:(\d{1,2})\s*(?:m|min)?)?$/.exec(limpo)
+  if (partes) {
+    const minutos = Number(partes[2] ?? 0)
+    return minutos < 60 ? Number(partes[1]) * 60 + minutos : null
+  }
+  const horas = interpretarNumeroBr(limpo)
+  return horas === null ? null : Math.round(horas * 60)
+}
+
+/** Para o campo e os textos curtos: 120 → "2h", 90 → "1h30", 20 → "20min". */
+export function formatarMinutosCurto(minutos: number): string {
+  const horas = Math.floor(minutos / 60)
+  const resto = minutos % 60
+  if (horas === 0 && resto > 0) return `${String(resto)}min`
+  return `${String(horas)}h${resto === 0 ? '' : String(resto).padStart(2, '0')}`
 }

@@ -38,9 +38,9 @@ async function exportar(page: Page): Promise<{ nome: string; conteudo: string }>
   return { nome: arquivo.suggestedFilename(), conteudo: await readFile(caminho, 'utf8') }
 }
 
-/** Objetivo na lista do Cadastro (o nome também aparece na legenda da tabela). */
+/** Objetivo na tela Matérias. */
 function objetivo(page: Page, nome: string) {
-  return page.getByRole('button', { name: nome, exact: true })
+  return page.getByRole('button', { name: `Mais ações: ${nome}`, exact: true })
 }
 
 function escolherArquivo(page: Page, conteudo: string) {
@@ -55,12 +55,20 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
   page,
   context,
 }) => {
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   const lembrete = page.getByRole('region', { name: 'Lembrete de backup' })
-  await expect(lembrete).toContainText('Você ainda não fez nenhum backup')
-
   await criarObjetivo(page, 'Polícia Federal', 'PF')
   await criarMateria(page, 'Polícia Federal', 'Matemática')
+
+  // O lembrete só aparece quando já há estudo para guardar (RN34).
+  await expect(lembrete).toBeHidden()
+  await page.getByRole('link', { name: 'Estatísticas' }).first().click()
+  await page.getByRole('button', { name: 'Lançar estudo manual' }).click()
+  const lancamento = page.getByRole('dialog', { name: 'Lançar estudo manual' })
+  await lancamento.getByLabel('Tempo (minutos)').fill('45')
+  await lancamento.getByLabel('Matéria').selectOption({ label: 'Matemática-PF' })
+  await lancamento.getByRole('button', { name: 'Lançar' }).click()
+  await expect(lembrete).toContainText('Você ainda não fez nenhum backup')
 
   // Exportar (RN32): nome no padrão, lembrete some (RN34).
   await irParaConfiguracoes(page)
@@ -71,13 +79,13 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
   await expect(page.getByTestId('ultimo-backup')).not.toContainText('nenhum backup')
 
   // Dados mudam depois do backup.
-  await page.getByRole('link', { name: 'Cadastro' }).first().click()
+  await page.getByRole('link', { name: 'Matérias' }).first().click()
   await criarObjetivo(page, 'Carreira Fiscal', 'CF')
   await expect(objetivo(page, 'Carreira Fiscal')).toBeVisible()
 
-  // Outra aba aberta no Cadastro, com o objetivo novo na tela.
+  // Outra aba aberta em Matérias, com o objetivo novo na tela.
   const outraAba = await context.newPage()
-  await outraAba.goto('./#/cadastro')
+  await outraAba.goto('./#/materias')
   await expect(objetivo(outraAba, 'Carreira Fiscal')).toBeVisible()
 
   // 1 byte alterado dentro de "dados": rejeitado pelo checksum, nada muda.
@@ -129,7 +137,7 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
   const recargaPropria = page.waitForEvent('load')
   await sucesso.getByRole('button', { name: 'Recarregar' }).click()
   await recargaPropria
-  await page.getByRole('link', { name: 'Cadastro' }).first().click()
+  await page.getByRole('link', { name: 'Matérias' }).first().click()
   await expect(objetivo(page, 'Polícia Federal')).toBeVisible()
   await expect(objetivo(page, 'Carreira Fiscal')).toBeHidden()
 
@@ -145,7 +153,7 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
 
 test('RN36: banco gravado por versão mais nova mostra só "Recarregar"', async ({ page }) => {
   await page.goto('./')
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
   // Simula uma versão futura do app: o IndexedDB passa para a versão 30.
   await page.evaluate(
     () =>

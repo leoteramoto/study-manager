@@ -1,18 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-test('navega entre as 6 telas pela barra lateral', async ({ page }) => {
+test('navega entre as 5 telas pela barra lateral', async ({ page }) => {
   await page.goto('./')
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
 
   const nav = page.getByRole('navigation', { name: 'Navegação principal' })
-  for (const titulo of [
-    'Plano',
-    'Tópicos',
-    'Cadastro',
-    'Estatísticas',
-    'Configurações',
-    'Principal',
-  ]) {
+  for (const titulo of ['Calendário', 'Matérias', 'Estatísticas', 'Configurações', 'Hoje']) {
     await nav.getByRole('link', { name: titulo }).click()
     await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
   }
@@ -20,7 +13,7 @@ test('navega entre as 6 telas pela barra lateral', async ({ page }) => {
 
 test('cria a linha padrão de configurações no IndexedDB', async ({ page }) => {
   await page.goto('./')
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
   const config = await page.evaluate(
     () =>
       new Promise<unknown>((resolve, reject) => {
@@ -53,20 +46,24 @@ test('continua funcionando offline após a primeira visita', async ({ page, cont
 
   await context.setOffline(true)
   await page.reload()
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
   await page
     .getByRole('navigation', { name: 'Navegação principal' })
-    .getByRole('link', { name: 'Cadastro' })
+    .getByRole('link', { name: 'Matérias' })
     .click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Cadastro' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Matérias' })).toBeVisible()
 })
 
-test('no celular, a navegação fica num menu recolhível', async ({ page }) => {
+test('no celular, a navegação fica numa barra embaixo', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('./')
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeHidden()
-  await page.getByRole('button', { name: 'Abrir menu' }).click()
-  await page.getByRole('dialog').getByRole('link', { name: 'Estatísticas' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Estatísticas' })).toBeVisible()
-  await expect(page.getByRole('dialog')).toBeHidden()
+  const barra = page.getByRole('navigation', { name: 'Telas do app' })
+  for (const titulo of ['Calendário', 'Matérias', 'Estatísticas', 'Hoje']) {
+    await barra.getByRole('link', { name: titulo }).click()
+    await expect(page.getByRole('heading', { level: 1, name: titulo })).toBeVisible()
+    await expect(barra).toBeInViewport({ ratio: 1 })
+  }
+  await page.getByRole('link', { name: 'Configurações', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
 })

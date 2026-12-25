@@ -22,10 +22,6 @@ export const RITMOS: readonly { id: RitmoEstudo; nome: string; descricao: string
   },
 ]
 
-export function nomeDoRitmo(ritmo: RitmoEstudo): string {
-  return RITMOS.find((r) => r.id === ritmo)?.nome ?? ''
-}
-
 /** "vence hoje" ou "atrasada 3 dias (venceu em 05/01/2027)". */
 export function textoVencimento(venceEm: string, hoje: string): string {
   if (venceEm >= hoje) return 'vence hoje'

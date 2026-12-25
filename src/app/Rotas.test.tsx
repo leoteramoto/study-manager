@@ -25,31 +25,44 @@ afterEach(() => {
 })
 
 describe('navegação', () => {
-  it('abre na tela Principal', () => {
+  it('abre na tela Hoje', () => {
     renderizar()
-    expect(screen.getByRole('heading', { level: 1, name: 'Principal' })).toBeInTheDocument()
-    expect(document.title).toBe('Principal · Study Manager')
+    expect(screen.getByRole('heading', { level: 1, name: 'Hoje' })).toBeInTheDocument()
+    expect(document.title).toBe('Hoje · Study Manager')
   })
 
-  it('navega entre as 6 telas pela barra lateral', async () => {
+  it('navega entre as 5 telas pela barra lateral', async () => {
     const usuario = userEvent.setup()
     renderizar()
     const nav = screen.getByRole('navigation', { name: 'Navegação principal' })
 
-    for (const titulo of [
-      'Plano',
-      'Tópicos',
-      'Cadastro',
-      'Estatísticas',
-      'Configurações',
-      'Principal',
-    ]) {
+    for (const titulo of ['Calendário', 'Matérias', 'Estatísticas', 'Configurações', 'Hoje']) {
       const link = Array.from(nav.querySelectorAll('a')).find((a) => a.textContent === titulo)
       expect(link).toBeDefined()
       await usuario.click(link as HTMLAnchorElement)
       expect(screen.getByRole('heading', { level: 1, name: titulo })).toBeInTheDocument()
       expect(link).toHaveAttribute('aria-current', 'page')
     }
+  })
+
+  it.each([
+    ['/plano', 'Calendário'],
+    ['/topicos', 'Matérias'],
+    ['/cadastro', 'Matérias'],
+  ])('o endereço antigo %s leva a %s', (rota, titulo) => {
+    renderizar(rota)
+    expect(screen.getByRole('heading', { level: 1, name: titulo })).toBeInTheDocument()
+  })
+
+  it('no celular, a barra de baixo tem as quatro telas principais', () => {
+    renderizar()
+    const barra = screen.getByRole('navigation', { name: 'Telas do app' })
+    expect(Array.from(barra.querySelectorAll('a')).map((a) => a.textContent)).toEqual([
+      'Hoje',
+      'Calendário',
+      'Matérias',
+      'Estatísticas',
+    ])
   })
 
   it('mostra "Página não encontrada" para rotas inexistentes', () => {

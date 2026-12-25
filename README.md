@@ -25,38 +25,57 @@ A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO
 
 ## Como usar
 
-### Cadastro
+O app tem quatro telas (**Hoje**, **Calendário**, **Matérias** e **Estatísticas**) mais as **Configurações**. No computador elas ficam na barra lateral; no celular, numa barra embaixo, com as Configurações na engrenagem do topo.
 
-Em **Cadastro**, crie seus **objetivos** (ex.: "Polícia Federal", sigla `PF`) e, dentro de cada um, as **matérias**.
+### Primeiros passos
+
+Na primeira vez, a tela Hoje pergunta duas coisas:
+
+1. **O que você vai estudar:** o concurso, a sigla e as matérias, uma por linha. Quem tem o arquivo do edital pode importá-lo aqui.
+2. **Quando pode estudar:** as horas de cada dia da semana (`2`, `1,5` ou `1h30`; vazio é dia sem estudo). A meta do mês é calculada por elas e pode ser mudada. Quem não quiser um calendário informa só a meta.
+
+### Hoje
+
+- No topo, quanto você já estudou no mês e quanto falta. **Mudar meta** aceita de 0,5 a 744 horas.
+- **Estudo de hoje:** o que estudar agora. **Começar** inicia o cronômetro na matéria. Com o calendário, aparece o que falta do dia; sem ele, as três primeiras sugestões da semana.
+- **Matérias do mês:** a lista das matérias que dividem a meta. **Escolher matérias do mês** marca quais entram, de qualquer objetivo. Tirar uma não apaga o tempo estudado: ele continua no total do mês.
+- **Meta da matéria** = meta do mês × peso ÷ soma dos pesos. Ex.: meta de 100 h com pesos 2, 1 e 1 dá 50h00, 25h00 e 25h00.
+- **% concluída** pode passar de 100%, mas só mostra 100% quando a meta foi atingida (99,6% aparece como 99%). O tempo restante é a meta exibida menos o tempo estudado exibido, e só mostra 0h00 quando a meta foi mesmo atingida.
+- O resumo soma **todo** o tempo do mês, inclusive de matérias fora do mês e de lançamentos manuais.
+- O mês segue o fuso configurado e vira sozinho, mesmo com o app aberto. Nenhum dado é zerado: as matérias, os pesos e a meta continuam no mês seguinte.
+
+### Calendário
+
+Mostra quais matérias estudar em cada dia, por **Semana** ou por **Mês**, até o fim do mês que vem. Os dias que passaram mostram o que você estudou.
+
+- **Perdeu um dia?** Nada a fazer: o que ficou para trás é dividido de novo entre os dias que restam. O mesmo vale quando você estuda a mais.
+- **Toque num dia** para ver os detalhes, **marcar folga** ou mudar as horas só dele. Folga não impede estudar: o tempo conta igual.
+- **Meus dias e horas** muda as horas da semana ou desliga o calendário.
+- Revisões que vencem vêm primeiro no dia (20 minutos cada). Matéria com prova marcada só é planejada até a véspera.
+- Quando as horas que restam no mês não alcançam a meta, o app avisa quanto cabe. As horas que faltarem não passam para o mês seguinte.
+- O calendário é uma sugestão calculada na hora; só as horas dos dias ficam gravadas.
+
+### Matérias
+
+Aqui ficam os **objetivos** (ex.: "Polícia Federal", sigla `PF`), as **matérias** de cada um e os tópicos. O menu **⋮** de cada item permite editar, mudar a ordem e arquivar.
 
 - A **sigla** do objetivo tem até 10 letras (A–Z) ou números, é única e não pode ser alterada depois.
-- Cada matéria recebe um **código** no formato `Matéria-SIGLA` (ex.: `Matemática-PF`). O código é único: não dá para ter duas matérias com o mesmo código, mesmo com maiúsculas diferentes. Ao renomear a matéria, o código muda junto, inclusive no histórico.
+- Cada matéria recebe um **código** no formato `Matéria-SIGLA` (ex.: `Matemática-PF`). O código é único, mesmo com maiúsculas diferentes. Ao renomear a matéria, o código muda junto, inclusive no histórico.
 - O objetivo de uma matéria não pode ser trocado. Para usar a mesma matéria em outro objetivo, crie uma matéria nova nele.
-- Nada é excluído: objetivos e matérias são **arquivados**. Arquivar um objetivo arquiva as matérias dele, e matérias arquivadas saem do planejamento. Para vê-los, ative **Mostrar arquivados**. Desarquivar um objetivo traz as matérias de volta; uma matéria só pode ser desarquivada se o objetivo dela estiver ativo.
-- A ordem é ajustada com as setas de subir e descer.
+- Uma matéria nova já entra nas do mês; desmarque **Estudar neste mês** para deixá-la de fora.
+- **Peso:** de 0,1 a 100, com vírgula ou ponto; valores com mais de uma casa são arredondados (`1,25` vira `1,3`). Zero, negativo ou campo vazio voltam ao último valor. Só as matérias do mês têm peso.
+- Nada é excluído: objetivos e matérias são **arquivados**. Arquivar um objetivo arquiva as matérias dele, e matérias arquivadas saem do mês. Para vê-los, ative **Mostrar arquivados**. Desarquivar um objetivo traz as matérias de volta; uma matéria só pode ser desarquivada se o objetivo dela estiver ativo.
 - Ao criar ou editar um objetivo, dá para informar a **data da prova** e o **desconto por erro** (quantos acertos cada erro anula, de 0 a 1). Os dois são opcionais.
-
-### Principal (planejamento do mês)
-
-Na tela **Principal** ficam o painel do mês e a tabela do planejamento.
-
-- **Editar planejamento** abre a lista de matérias ativas, agrupadas por objetivo. Marque as que entram na meta do mês; elas podem ser de objetivos diferentes. Tirar uma matéria do planejamento não apaga o tempo estudado: ele continua no total do mês.
-- **Meta mensal:** em horas, de 0,5 a 744. Digite no card do painel e tecle Enter (ou saia do campo); Esc cancela. Depois de definida, a meta não fica vazia: apagar o campo volta ao último valor.
-- **Peso:** de 0,1 a 100, editado direto na tabela. Aceita vírgula ou ponto (`1,5` ou `1.5`); valores com mais de uma casa são arredondados (`1,25` vira `1,3`). Zero, negativo ou campo vazio voltam ao último valor.
-- **Meta da matéria** = meta mensal × peso ÷ soma dos pesos. Ex.: meta de 100 h com pesos 2, 1 e 1 dá 50h00, 25h00 e 25h00.
-- **% concluída** pode passar de 100%, mas só mostra 100% quando a meta foi atingida (99,6% aparece como 99%). Quando o tempo estudado chega à meta, o tempo restante mostra 0h00 e o selo **Meta atingida**. O tempo restante é a meta exibida menos o tempo estudado exibido, e só mostra 0h00 quando a meta foi mesmo atingida.
-- O painel soma **todo** o tempo do mês, inclusive de matérias fora do planejamento e de lançamentos manuais. Com a meta definida, o % e o tempo restante do painel aparecem mesmo com o planejamento vazio.
-- O mês segue o fuso configurado e vira sozinho, mesmo com o app aberto. Nenhum dado é zerado: o planejamento, os pesos e a meta continuam no mês seguinte.
 
 ### Cronômetro
 
-O card **Cronômetro** fica na tela Principal. A sessão ativa aparece na barra lateral (no celular, no cabeçalho) em todas as telas; clicando nela você volta à Principal.
+O card **Cronômetro** fica na tela Hoje. A sessão ativa aparece na barra lateral (no celular, no cabeçalho) em todas as telas; clicando nela você volta à tela Hoje.
 
 - Nenhuma matéria vem pré-selecionada, para não iniciar a errada. Depois de um estudo, a matéria estudada continua escolhida até a página ser recarregada.
-- Escolha uma matéria do planejamento e a duração (1 a 480 minutos; o campo lembra o último valor) e clique em **Iniciar**. Sem matérias no planejamento, o cronômetro fica indisponível.
+- Escolha uma matéria do mês e a duração (1 a 480 minutos; o campo lembra o último valor) e clique em **Iniciar**. Sem matérias no mês, o cronômetro fica indisponível.
 - **Pausar/Continuar** (ou a tecla **Espaço**, fora de campos e botões), **Encerrar** (vai para a revisão antes do fim; **Cancelar**, o **x** ou **Esc** voltam ao estudo como estava, sem perder tempo) e **Cancelar sessão** (descarta, depois de confirmar). Só existe uma sessão por vez.
-- Atalho: o botão **▶** de cada linha do Planejamento inicia o cronômetro na hora naquela matéria, com os minutos do campo **Minutos**. Com um estudo aberto, mesmo pausado, os botões ficam bloqueados.
-- Começou na matéria errada? **Trocar matéria** passa a sessão inteira para outra matéria do planejamento, sem parar o cronômetro nem perder o tempo já contado. Vale enquanto o estudo está em andamento ou pausado.
+- Atalho: o botão **▶** de cada linha das Matérias do mês inicia o cronômetro na hora naquela matéria, com os minutos do campo **Minutos**. Com um estudo aberto, mesmo pausado, os botões ficam bloqueados.
+- Começou na matéria errada? **Trocar matéria** passa a sessão inteira para outra matéria do mês, sem parar o cronômetro nem perder o tempo já contado. Vale enquanto o estudo está em andamento ou pausado.
 - Quando o tempo acaba, o app abre a revisão em qualquer tela, toca o som (se ativado) e, com a aba em segundo plano, envia uma notificação do sistema. Para receber notificações, permita-as em **Configurações → Notificações**.
 - **Nada é registrado sem clicar em Confirmar.** A revisão mostra matéria, código, objetivo, data, início, término, tempo estudado, tempo planejado e o tipo de encerramento. Sessões com menos de 1 minuto não podem ser registradas. O estudo conta para o dia do início, mesmo que passe da meia-noite.
 - O tempo vem sempre do relógio, não de uma contagem. Se o computador dormir (ou o navegador congelar ou descarregar a aba), a sessão é pausada no último sinal de vida, a cada 5 s, e nada além disso é contado. O aviso mostra quanto tempo ficou de fora e o botão **Contar esse tempo**, para somar o intervalo se você estudou nele.
@@ -65,21 +84,19 @@ O card **Cronômetro** fica na tela Principal. A sessão ativa aparece na barra 
 
 **Para o cronômetro não ser pausado à toa:** deixe a aba do app aberta durante a sessão (de preferência instale-o como app) e, no Chrome, inclua o site em **Configurações → Desempenho → Sempre manter estes sites ativos**, para a Economia de memória não descarregar a aba.
 
-### Plano da semana
+### Sem calendário: a parte da semana e o ritmo
 
-Em **Plano** ficam a parte de cada matéria na semana (segunda a domingo), as **Revisões de hoje** e **O que estudar agora**. As três primeiras sugestões também aparecem na tela Principal.
+Sem as horas dos dias, o **Estudo de hoje** sugere pela parte de cada matéria na semana (segunda a domingo): o que falta da meta do mês dividido pelos dias que restam. Ex.: 6 h faltando e 21 dias pela frente dão 2 h na semana.
 
-- A parte da semana sai do que falta da meta do mês, dividido pelos dias que restam. O que sobrar ou passar numa semana é redistribuído na seguinte. Ex.: 6 h faltando e 21 dias pela frente dão 2 h na semana; sem estudar nada, a semana seguinte pede 3 h.
-- Uma semana que cruza dois meses tem duas partes, cada uma com a meta do seu mês. Horas não cumpridas nunca passam para o mês seguinte. No mês da prova, os dias contam só até a véspera dela.
-- O **ritmo de estudo** é escolhido em **Configurações → Plano de estudos**:
-  - **Uma matéria por vez:** o tempo da semana vai para uma matéria até ela completar a meta do mês. A fila começa pela mais adiantada.
-  - **Equilibrado** (padrão): todas têm uma parte, e a mais atrasada na semana vem primeiro.
-  - **Alternar sempre:** todas têm uma parte, e a que está há mais tempo sem estudo vem primeiro.
-- Matérias com revisão vencida vêm antes, em qualquer ritmo. **Estudar esta** faz o mesmo que o **▶** do Planejamento.
+O **ritmo de estudo**, em **Configurações → Plano de estudos**, define a ordem das matérias, com ou sem calendário:
+
+- **Uma matéria por vez:** todo o tempo vai para uma matéria até ela completar a meta do mês. A fila começa pela mais adiantada.
+- **Equilibrado** (padrão): a mais atrasada vem primeiro.
+- **Alternar sempre:** a que está há mais tempo sem estudo vem primeiro.
 
 ### Tópicos e revisões
 
-Em **Tópicos** ficam os assuntos de cada matéria, com a % já vista. Usar tópicos é opcional: o plano também funciona só com as matérias.
+Abra uma matéria na tela **Matérias** para ver os assuntos dela, com a % já vista. Usar tópicos é opcional.
 
 - Crie um tópico por vez, use **Colar lista** (um por linha; os repetidos são ignorados com aviso) ou **Importar edital**.
 - **Marcar como visto** registra a teoria no dia de hoje. No menu **⋮** dá para usar outra data, corrigir, desfazer, editar, mudar a ordem e arquivar.
@@ -119,7 +136,7 @@ Em **Tópicos** ficam os assuntos de cada matéria, com a % já vista. Usar tóp
 
 - Antes de gravar, o app mostra o que vai mudar. Uma matéria que você já tem com outro nome pode ser ligada à do edital: ela recebe o nome novo e mantém o histórico.
 - Importar o mesmo arquivo de novo não duplica nada. Se o objetivo já tem tópicos, o app pede para baixar uma cópia dos dados antes, e o arquivo precisa conter todos os tópicos atuais (a troca por outro edital vem na entrega 2).
-- As matérias novas não entram sozinhas no planejamento.
+- As matérias novas entram nas do mês, a não ser que você desmarque essa opção ao importar.
 
 ### Estatísticas e lançamentos manuais
 
@@ -128,10 +145,10 @@ Em **Estatísticas** fica todo o histórico, separado por ano e por mês.
 - O seletor de **Ano** lista os anos com estudos e o ano atual. Cada ano tem as abas **Jan a Dez** e **Ano**. A tela abre no mês atual (em tela estreita, a aba dele rola para ficar visível) e, com o app aberto, acompanha a virada do mês; se você escolher outro mês, ele fica selecionado. Ao trocar de ano, a aba do mês é mantida.
 - **Aba do mês:** o total do mês, o **Histórico** (data, início, término, tempo em minutos, matéria, origem e ações; do mais recente para o mais antigo, com os lançamentos manuais depois dos registros do cronômetro do mesmo dia) e o **Ranking** das matérias estudadas no mês, inclusive arquivadas.
 - **Aba Ano:** o total do ano, o total de cada um dos 12 meses e o tempo de cada matéria estudada no ano.
-- **Lançar estudo manual:** data (hoje ou antes, nunca no futuro, pelo fuso configurado), tempo de 1 a 480 minutos e uma matéria ativa de qualquer objetivo, mesmo fora do planejamento. O lançamento conta em todas as estatísticas e na tela Principal.
+- **Lançar estudo manual:** data (hoje ou antes, nunca no futuro, pelo fuso configurado), tempo de 1 a 480 minutos e uma matéria ativa de qualquer objetivo, mesmo fora das do mês. O lançamento conta em todas as estatísticas e na tela Hoje.
 - **Editar** existe só para lançamentos manuais (data, tempo e matéria). Se a matéria foi arquivada depois, dá para editar mantendo-a, mas não trocar para outra arquivada. Registros do cronômetro não podem ser editados, só excluídos.
 - **Excluir** pede confirmação. O registro some das telas e das somas, mas continua guardado no banco e nos backups.
-- A tela Principal e as Estatísticas somam os mesmos registros, então os totais do mês batem. A soma é feita em segundos; cada linha arredonda os minutos para baixo, então a soma das linhas exibidas pode ficar um ou dois minutos abaixo do total.
+- A tela Hoje e as Estatísticas somam os mesmos registros, então os totais do mês batem. A soma é feita em segundos; cada linha arredonda os minutos para baixo, então a soma das linhas exibidas pode ficar um ou dois minutos abaixo do total.
 - Os meses usam a data gravada em cada registro (a do início, no fuso configurado). Mudar o fuso depois não move nenhum estudo de mês.
 
 ### Configurações
@@ -166,7 +183,7 @@ npm run lint      # ESLint + checagem de tipos
 npm run format    # formata o código com o Prettier
 ```
 
-No modo de desenvolvimento, a tela Principal mostra o botão **Popular dados de teste**, que cria objetivos, matérias, planejamento, meta e registros de exemplo. Ele só funciona com o banco vazio e não existe no build de produção. Para recomeçar do zero, apague o banco `study-manager` nas ferramentas do navegador (Aplicativo → IndexedDB).
+No modo de desenvolvimento, a tela Hoje mostra o botão **Popular dados de teste**, que cria objetivos, matérias, meta e registros de exemplo. Ele só funciona com o banco vazio e não existe no build de produção. Para recomeçar do zero, apague o banco `study-manager` nas ferramentas do navegador (Aplicativo → IndexedDB).
 
 O service worker do PWA não roda no modo de desenvolvimento. Para testar o modo offline e a instalação, use o build de produção (se `http://localhost:4173` mostrar uma versão antiga, é o service worker de um build anterior: clique em **Atualizar** no aviso de nova versão ou limpe os dados do site nas ferramentas do navegador):
 
@@ -182,7 +199,7 @@ npm run test:coverage   # idem, com cobertura (mínimo de 90% em src/domain)
 npm run test:e2e        # testes ponta a ponta (Playwright, Chromium e Firefox)
 ```
 
-Os E2E cobrem os fluxos cadastro → planejamento → cronômetro → confirmação → estatísticas, a recuperação de sessão, o backup e a restauração (com outra aba aberta e com arquivo alterado), e a tela de falha do banco. O teste [`acessibilidade.spec.ts`](tests/e2e/acessibilidade.spec.ts) verifica as regras WCAG 2.1 A/AA (inclusive contraste) com o axe nas 4 telas e nos diálogos principais, nos temas claro e escuro, e confere que nenhuma tela rola de lado em 360 px.
+Os E2E cobrem os fluxos primeiros passos → calendário → cronômetro → confirmação → estatísticas, a recuperação de sessão, o backup e a restauração (com outra aba aberta e com arquivo alterado), e a tela de falha do banco. O teste [`acessibilidade.spec.ts`](tests/e2e/acessibilidade.spec.ts) verifica as regras WCAG 2.1 A/AA (inclusive contraste) com o axe nas 5 telas e nos diálogos principais, nos temas claro e escuro, e confere que nenhuma tela rola de lado em 360 px.
 
 O build usado pelo E2E define `VITE_FONTE_TICKS=principal`: o cronômetro passa a usar o `setInterval` da página em vez do Web Worker, para o `page.clock` do Playwright controlar o tempo. O worker só avisa "verifique agora" e nunca informa tempo, então o cálculo é o mesmo nos dois casos.
 
@@ -269,7 +286,7 @@ O caminho base é definido pela variável `VITE_BASE_PATH` (veja [`.env.example`
 
 Os dados ficam só no navegador. **Faça backups com frequência**: se o navegador apagar os dados do site, o backup é a única cópia.
 
-**Exportar:** em **Configurações → Backup**, clique em **Exportar backup**. O app baixa `study-manager-backup-AAAA-MM-DD-HHmm.json` com tudo: objetivos e matérias (inclusive arquivados), planejamento, registros (inclusive os excluídos) e configurações. A sessão do cronômetro em andamento não entra. Antes de baixar, o app valida o próprio arquivo com as mesmas regras da restauração; se algo estiver errado, nada é baixado e a mensagem explica o motivo.
+**Exportar:** em **Configurações → Backup**, clique em **Exportar backup**. O app baixa `study-manager-backup-AAAA-MM-DD-HHmm.json` com tudo: objetivos e matérias (inclusive arquivados), matérias do mês, horas dos dias, registros (inclusive os excluídos) e configurações. A sessão do cronômetro em andamento não entra. Antes de baixar, o app valida o próprio arquivo com as mesmas regras da restauração; se algo estiver errado, nada é baixado e a mensagem explica o motivo.
 
 **Lembrete:** sem nenhum backup, ou com o último feito há mais de 7 dias, aparece uma faixa no topo com o botão **Fazer backup agora**.
 
@@ -308,7 +325,7 @@ O app só pede o escopo `drive.file`: ele enxerga apenas a pasta e os arquivos q
 - **Restaurar do Google Drive** lista os backups da pasta, do mais recente para o mais antigo, com a data do envio e o resumo gravado no Drive (informação ainda não conferida). O backup escolhido passa pela mesma restauração do arquivo: conferência completa, resumo do arquivo conferido, cópia dos dados atuais antes de substituir e **Recarregar**. Com o Drive conectado, o próximo envio substitui o backup de hoje deste aparelho no Drive pelos dados restaurados.
 - O lembrete de backup considera também o último envio ao Drive.
 - **Usa mais de um aparelho?** Veja [Juntar dados de dois aparelhos](#juntar-dados-de-dois-aparelhos). Cada aparelho tem o próprio arquivo no Drive e nunca altera o do outro.
-- **Quando envia:** ao confirmar uma sessão do cronômetro; ao lançar, editar ou excluir um estudo (inclusive registro do cronômetro); em **Conectar** e em **Fazer backup agora**. Ações seguidas são agrupadas: o envio sai 5 s depois da última. Mudanças de cadastro, planejamento e configurações vão no próximo envio. Há **um arquivo por dia e por aparelho** (`study-manager-backup-AAAA-MM-DD-casa.json`), sobrescrito ao longo do dia; ficam os 30 dias mais recentes de cada aparelho, e os mais antigos vão para a lixeira do Drive.
+- **Quando envia:** ao confirmar uma sessão do cronômetro; ao lançar, editar ou excluir um estudo (inclusive registro do cronômetro); em **Conectar** e em **Fazer backup agora**. Ações seguidas são agrupadas: o envio sai 5 s depois da última. Mudanças de matérias, calendário e configurações vão no próximo envio. Há **um arquivo por dia e por aparelho** (`study-manager-backup-AAAA-MM-DD-casa.json`), sobrescrito ao longo do dia; ficam os 30 dias mais recentes de cada aparelho, e os mais antigos vão para a lixeira do Drive.
 - **Nada espera o Google:** confirmar, lançar, editar e excluir funcionam sempre, mesmo sem internet ou com o popup bloqueado. Nesses casos o envio fica pendente e sai depois (quando a conexão volta ou pelo **Reconectar Google Drive**).
 - **A autorização do Google fica só na memória da aba**, nunca no disco. Ao recarregar a página (F5, reabrir o app ou o Chrome descartar a aba), o próximo clique que envia abre um popup do Google, que normalmente pisca e fecha sozinho. Se o navegador bloquear o popup, libere popups para o site.
 - No console do navegador podem aparecer avisos "Cross-Origin-Opener-Policy policy would block the window.closed call", vindos do script do Google. São do próprio Google e não afetam o app.
@@ -329,7 +346,7 @@ Sem o Drive, use **Exportar backup** em um e **Backup → Juntar com um backup**
 
 - Nenhum registro se perde, e juntar de novo não duplica nada. Um registro excluído em um aparelho sai do outro também.
 - Se algo foi editado nos dois, vale a alteração mais recente. O mesmo objetivo ou matéria criado nos dois vira um só.
-- A meta e o planejamento continuam os deste aparelho; se estiverem vazios, vêm do backup. Fuso, som e notificações nunca mudam.
+- A meta, as matérias do mês e as horas do calendário continuam as deste aparelho; a meta e as matérias, se estiverem vazias, vêm do backup. Fuso, som e notificações nunca mudam.
 - Um estudo lançado à mão nos dois aparelhos conta duas vezes: exclua um deles.
 - **Para desfazer:** restaure a cópia `study-manager-antes-da-juncao-….json` baixada no passo 4.
 

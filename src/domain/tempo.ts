@@ -151,3 +151,18 @@ export function somarDias(data: string, dias: number): string {
 export function contarDias(inicio: string, fim: string): number {
   return Math.round((Date.parse(fim) - Date.parse(inicio)) / 86_400_000) + 1
 }
+
+function comoDataLocal(data: string): Date {
+  const [ano = 0, mes = 1, dia = 1] = data.split('-').map(Number)
+  return new Date(ano, mes - 1, dia)
+}
+
+/** "segunda-feira, 22 de fevereiro". */
+export function formatarDiaPorExtenso(data: string): string {
+  return format(comoDataLocal(data), "EEEE, d 'de' MMMM", { locale: ptBR })
+}
+
+/** "fevereiro de 2027". */
+export function formatarMesAno(data: string): string {
+  return format(comoDataLocal(data), "MMMM 'de' yyyy", { locale: ptBR })
+}

@@ -10,7 +10,7 @@ import { dataNoFuso, intervaloDoMes, mesNoFuso } from '@/domain/tempo'
 import { FUSO_PADRAO } from '@/lib/fuso'
 import { useAgora } from '@/lib/useAgora'
 
-/** Planejamento do mês corrente, para as telas Principal e Plano. */
+/** Planejamento do mês corrente, para as telas Hoje e Calendário. */
 export function useDadosPlanejamento() {
   const agora = useAgora()
   const configuracoes = useLiveQuery(obterConfiguracoes)
@@ -51,6 +51,7 @@ export function useDadosPlanejamento() {
     hoje,
     configuracoes,
     planejamento,
+    materias,
     objetivos,
     registros,
     metaMensalHoras,

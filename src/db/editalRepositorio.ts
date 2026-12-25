@@ -3,6 +3,7 @@
 import Dexie from 'dexie'
 import { db } from './banco'
 import { ErroNegocio } from './erros'
+import { PESO_PADRAO } from '@/domain/calculos'
 import {
   type Edital,
   type EscolhasEdital,
@@ -29,20 +30,33 @@ export async function lerEstadoCadastro(): Promise<EstadoCadastro> {
 export async function importarEdital(
   edital: Edital,
   escolhas: EscolhasEdital,
+  /** As matérias novas já entram nas do mês (RN91). */
+  noPlanejamento = false,
   agora: Date = new Date(),
 ): Promise<ResumoEdital & { nadaMudou: boolean }> {
-  const tabelas = [db.objetivos, db.materias, db.topicos, db.questoes]
+  const tabelas = [db.objetivos, db.materias, db.topicos, db.questoes, db.planejamento]
   try {
     return await db.transaction('rw', tabelas, async () => {
-      const plano = planejarImportacao(edital, await lerEstadoCadastro(), escolhas, agora, () =>
-        crypto.randomUUID(),
-      )
+      const antes = await lerEstadoCadastro()
+      const plano = planejarImportacao(edital, antes, escolhas, agora, () => crypto.randomUUID())
       if (!plano.ok) throw new ErroNegocio(plano.erro)
       const { objetivos, materias, topicos, questoes, resumo } = plano.valor
       await db.objetivos.bulkPut(objetivos)
       await db.materias.bulkPut(materias)
       await db.topicos.bulkPut(topicos)
       await db.questoes.bulkPut(questoes)
+      if (noPlanejamento) {
+        const existentes = new Set(antes.materias.map((m) => m.id))
+        await db.planejamento.bulkAdd(
+          materias
+            .filter((m) => m.ativo && !existentes.has(m.id))
+            .map((m) => ({
+              materiaId: m.id,
+              peso: PESO_PADRAO,
+              adicionadoEm: agora.toISOString(),
+            })),
+        )
+      }
       return { ...resumo, nadaMudou: semMudancas(plano.valor) }
     })
   } catch (erro) {

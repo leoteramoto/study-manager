@@ -26,6 +26,11 @@ export async function listarRegistrosDoIntervalo(inicio: string, fim: string): P
   return db.registros.where('data').between(inicio, fim, true, true).toArray()
 }
 
+/** Já houve algum estudo registrado, mesmo excluído (RN34)? */
+export async function existeRegistro(): Promise<boolean> {
+  return (await db.registros.limit(1).count()) > 0
+}
+
 /**
  * Anos que têm pelo menos um registro não excluído (RN27). Lê só as chaves
  * distintas do índice `data` e, para cada ano candidato, procura um registro

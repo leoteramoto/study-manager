@@ -10,6 +10,7 @@ import {
   type DadosMateria,
   type Direcao,
 } from '@/domain/cadastro'
+import { PESO_PADRAO } from '@/domain/calculos'
 import { codigoEmUso, gerarCodigo } from '@/domain/codigo'
 
 export async function listarMaterias(): Promise<Materia[]> {
@@ -59,10 +60,17 @@ async function comIndiceUnico<T>(codigo: string, operacao: () => Promise<T>): Pr
   }
 }
 
-/** Cria uma matéria dentro de um objetivo ativo. O código é único no sistema (RN03). */
-export async function criarMateria(objetivoId: string, dados: DadosMateria): Promise<Materia> {
+/**
+ * Cria uma matéria dentro de um objetivo ativo. O código é único no sistema
+ * (RN03). Com `noPlanejamento`, ela já entra nas matérias do mês (RN107).
+ */
+export async function criarMateria(
+  objetivoId: string,
+  dados: DadosMateria,
+  noPlanejamento = false,
+): Promise<Materia> {
   const { nome, descricao, cor } = validarOuFalhar(esquemaMateria, dados)
-  return db.transaction('rw', [db.objetivos, db.materias], async () => {
+  return db.transaction('rw', [db.objetivos, db.materias, db.planejamento], async () => {
     const objetivo = await obterObjetivo(objetivoId)
     if (!objetivo.ativo) {
       throw new ErroNegocio('Não é possível criar matérias em um objetivo arquivado.')
@@ -85,6 +93,9 @@ export async function criarMateria(objetivoId: string, dados: DadosMateria): Pro
       atualizadoEm: agora,
     }
     await comIndiceUnico(codigo, () => db.materias.add(materia))
+    if (noPlanejamento) {
+      await db.planejamento.add({ materiaId: materia.id, peso: PESO_PADRAO, adicionadoEm: agora })
+    }
     return materia
   })
 }

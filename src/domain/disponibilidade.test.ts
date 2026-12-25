@@ -4,6 +4,8 @@ import {
   diaDaSemana,
   esquemaAjustes,
   esquemaMinutosPorDia,
+  formatarMinutosCurto,
+  interpretarHoras,
   minutosDoDia,
   sugerirMeta,
 } from './disponibilidade'
@@ -65,5 +67,31 @@ describe('meta sugerida (RN106)', () => {
     expect(sugerirMeta([5, 0, 0, 0, 0, 0, 0])).toBe(1)
     expect(sugerirMeta(Array<number>(7).fill(1440))).toBe(728)
     expect(sugerirMeta([0, 0, 0, 0, 0, 0, 0])).toBeNull()
+  })
+})
+
+describe('texto das horas', () => {
+  it.each([
+    ['', 0],
+    ['2', 120],
+    ['1,5', 90],
+    ['1.5', 90],
+    ['1h30', 90],
+    ['1:30', 90],
+    ['2 h', 120],
+    ['20min', 20],
+    ['1h75', null],
+    ['duas', null],
+    ['-1', null],
+  ])('%j → %j', (texto, minutos) => {
+    expect(interpretarHoras(texto)).toBe(minutos)
+  })
+
+  it('mostra um texto que o próprio campo aceita de volta', () => {
+    for (const minutos of [20, 60, 65, 90, 120, 1440]) {
+      expect(interpretarHoras(formatarMinutosCurto(minutos))).toBe(minutos)
+    }
+    expect(formatarMinutosCurto(0)).toBe('0h')
+    expect(formatarMinutosCurto(65)).toBe('1h05')
   })
 })

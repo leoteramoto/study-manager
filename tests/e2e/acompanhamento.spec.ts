@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { concluirGuia } from './apoio/telas'
 
-// Fase 10, entrega 1: os três cenários (edital com data, tópicos próprios sem
+// Fase 10, entrega 1: o guia, o calendário e os três cenários (edital com data, tópicos próprios sem
 // edital e só matérias) nos três ritmos.
 test.use({ timezoneId: 'America/Sao_Paulo' })
 
@@ -29,7 +30,7 @@ const EDITAL = {
 const MATERIAS = ['Direito', 'Português', 'Redes']
 
 async function criarCadastro(page: Page) {
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: 'Novo objetivo' }).click()
   const objetivo = page.getByRole('dialog', { name: 'Novo objetivo' })
   await objetivo.getByLabel('Nome').fill('Concurso')
@@ -46,7 +47,7 @@ async function criarCadastro(page: Page) {
 }
 
 async function importar(page: Page, edital: object = EDITAL) {
-  await page.goto('./#/topicos')
+  await page.goto('./#/materias')
   await page.getByTestId('arquivo-edital').setInputFiles({
     name: 'edital.json',
     mimeType: 'application/json',
@@ -56,16 +57,11 @@ async function importar(page: Page, edital: object = EDITAL) {
 
 /** Meta de 12 h com pesos 2, 1 e 1: 6 h, 3 h e 3 h. */
 async function planejar(page: Page) {
-  await page.goto('./#/')
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  for (const nome of MATERIAS) await plano.getByLabel(`${nome}-CONC`).check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
-  await page.getByLabel(/^Meta mensal/).fill('12')
-  await page.getByLabel(/^Meta mensal/).press('Enter')
+  await page.goto('./#/materias')
   await page.getByLabel('Peso de Direito-CONC').fill('2')
   await page.getByLabel('Peso de Direito-CONC').press('Enter')
+  await expect(page.getByLabel('Peso de Direito-CONC')).toHaveValue('2')
+  await concluirGuia(page, '12')
 }
 
 /** Confere as cotas e a primeira sugestão em cada ritmo. */
@@ -73,19 +69,20 @@ async function conferirRitmos(page: Page, primeiraSugestao: RegExp) {
   for (const [ritmo, cotas] of [
     ['Equilibrado', ['2h00', '1h00', '1h00']],
     ['Alternar sempre', ['2h00', '1h00', '1h00']],
-    ['Uma matéria por vez', ['4h00', '0h00', '0h00']],
+    ['Uma matéria por vez', ['4h00']],
   ] as const) {
     await page.goto('./#/configuracoes')
     // O estado vem do banco: muda logo depois do clique.
     await page.getByRole('radio', { name: ritmo }).click()
     await expect(page.getByRole('radio', { name: ritmo })).toBeChecked()
-    await page.goto('./#/plano')
-    await expect(page.getByText(`Ritmo: ${ritmo}`)).toBeVisible()
-    const linhas = page.getByRole('list', { name: 'Matérias da semana' }).getByRole('listitem')
-    for (const [i, cota] of cotas.entries()) await expect(linhas.nth(i)).toContainText(`de ${cota}`)
-    await expect(
-      page.getByRole('list', { name: 'Sugestões de estudo' }).getByRole('listitem').first(),
-    ).toContainText(primeiraSugestao)
+    await page.goto('./#/')
+    const itens = page.getByRole('list', { name: 'Estudos de hoje' }).getByRole('listitem')
+    await expect(itens.first()).toContainText(primeiraSugestao)
+    // Só entram matérias com parte nesta semana.
+    await expect(itens).toHaveCount(cotas.length)
+    for (const [i, cota] of cotas.entries()) {
+      await expect(itens.nth(i)).toContainText(`Faltam ${cota} nesta semana`)
+    }
   }
 }
 
@@ -106,7 +103,6 @@ test('edital com data: importar, estudar pela sugestão, marcar teoria e revisar
   await planejar(page)
   await conferirRitmos(page, /Direito.*Próximo tópico: Princípios/)
 
-  await page.goto('./#/')
   await page.getByRole('button', { name: 'Marcar como visto: Princípios' }).click()
   await expect(page.getByText('Próximo tópico: Sanções')).toBeVisible()
   // No dia seguinte a revisão aparece primeiro, em qualquer ritmo.
@@ -118,13 +114,13 @@ test('edital com data: importar, estudar pela sugestão, marcar teoria e revisar
 
   // O cronômetro continua sem matéria escolhida até o clique (RN79).
   await expect(page.getByLabel('Matéria', { exact: true })).toHaveValue('')
-  await page.getByRole('button', { name: 'Estudar esta: Direito-CONC' }).click()
+  await page.getByRole('button', { name: /^Começar: Direito-CONC/ }).click()
   await expect(page.getByRole('table').getByText('Estudando')).toBeVisible()
 })
 
 test('tópicos próprios, sem edital: colar a lista e acompanhar', async ({ page }) => {
   await criarCadastro(page)
-  await page.goto('./#/topicos')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: /^Direito/ }).click()
   await page.getByRole('button', { name: 'Colar lista' }).click()
   const dialogo = page.getByRole('dialog', { name: 'Colar lista de tópicos' })
@@ -139,7 +135,7 @@ test('só por matéria: o plano funciona sem nenhum tópico', async ({ page }) =
   await criarCadastro(page)
   await planejar(page)
   await conferirRitmos(page, /Direito.*nesta semana/)
-  await expect(page.getByText(/Nenhuma revisão para hoje/)).toBeVisible()
+  await expect(page.getByText(/Revisar:/)).toHaveCount(0)
 })
 
 test('quem já tem as matérias liga a de nome diferente e nada se perde', async ({ page }) => {
@@ -156,4 +152,41 @@ test('quem já tem as matérias liga a de nome diferente e nada se perde', async
   await page.getByRole('button', { name: 'Concluir' }).click()
   await expect(page.getByRole('button', { name: /^Noções de Direito/ })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Matérias de Concurso' })).toBeVisible()
+})
+
+test('do zero: guia, calendário, dia perdido e folga', async ({ page }) => {
+  await page.goto('./')
+  await page.getByLabel('Concurso ou objetivo').fill('Concurso')
+  await page.getByLabel('Sigla').fill('CONC')
+  await page.getByLabel('Matérias, uma por linha').fill(MATERIAS.join('\n'))
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  for (const dia of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta']) {
+    await page.getByLabel(dia).fill('2')
+  }
+  await page.getByLabel('Meta do mês (horas)').fill('30')
+  await page.getByRole('button', { name: 'Começar a usar' }).click()
+  await expect(page.getByText('Faltam 2h para fechar o dia.')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Calendário' }).first().click()
+  const dia = (n: number) => page.getByRole('button', { name: new RegExp(`, ${n} de fevereiro`) })
+  await expect(dia(8)).toHaveAccessibleName(/Previsto: Direito 1h, Português 1h/)
+  await expect(dia(13)).toHaveAccessibleName(/Sem estudo/)
+
+  // Segunda passou sem estudo: o que era dela aparece nos dias que restam.
+  await page.clock.setFixedTime(new Date('2027-02-09T12:00:00.000Z'))
+  await page.reload()
+  await expect(dia(8)).toHaveAccessibleName(/Nada neste dia/)
+  await expect(dia(9)).toHaveAccessibleName(/Previsto: Direito 1h, Português 1h/)
+  await expect(page.getByText(/cabem 28h00 das 30h00 que faltam/)).toBeVisible()
+
+  // Folga na quarta; estudar nela continua possível.
+  await dia(10).click()
+  await page.getByRole('button', { name: 'Marcar folga' }).click()
+  await expect(dia(10)).toHaveAccessibleName(/Sem estudo/)
+  await expect(page.getByText(/cabem 26h00 das 30h00 que faltam/)).toBeVisible()
+  await page.clock.setFixedTime(new Date('2027-02-10T12:00:00.000Z'))
+  await page.goto('./#/')
+  await page.reload()
+  await expect(page.getByText(/Hoje é folga no seu calendário/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Começar: / }).first()).toBeEnabled()
 })

@@ -30,7 +30,7 @@ export function ConfirmarExclusao({ descricao, onConfirmar, onFechar }: Props) {
         <AlertDialogHeader>
           <AlertDialogTitle>Excluir este registro?</AlertDialogTitle>
           <AlertDialogDescription>
-            {descricao}. O tempo sai das estatísticas e da tela Principal, mas o registro continua
+            {descricao}. O tempo sai das estatísticas e da tela Hoje, mas o registro continua
             guardado nos backups.
           </AlertDialogDescription>
         </AlertDialogHeader>

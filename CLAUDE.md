@@ -7,7 +7,7 @@
 ## O projeto
 O Study Manager é uma SPA/PWA local-first para planejar e controlar estudos de concurso. Ela substitui planilhas manuais. Não tem servidor nem login, e todos os dados ficam no IndexedDB do navegador, com backup em JSON. O uso principal é no computador; o celular vem depois.
 
-A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF17 e RN01–RN98 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9; RF13–RF17 e RN62–RN98: acompanhamento de estudos, Fase 10).
+A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF18 e RN01–RN107 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9; RF13–RF18 e RN62–RN107: acompanhamento de estudos, Fase 10).
 
 ## Stack
 React + TypeScript (strict) + Vite · Tailwind CSS + shadcn/ui · React Router · Dexie (IndexedDB) · Zod · date-fns + @date-fns/tz · vite-plugin-pwa · Vitest + Testing Library + fake-indexeddb · Playwright · ESLint + Prettier.
@@ -204,11 +204,18 @@ Pode fazer **sem perguntar**:
 ## Decisões da Fase 10 (acompanhamento de estudos, entrega 1)
 - **Aprovadas pelo usuário:** a fila de "Uma matéria por vez" começa pela mais adiantada na meta do mês; no mês da prova, os dias contam só até a véspera; duas entregas, um pull request cada.
 - **Formato 2:** `domain/migracao.ts` converte banco e backup com as mesmas funções. `TelaAtualizacaoDados` exige a cópia no formato 1 antes de `inicializarBanco`; depois da conversão, `avisarRestauracao()` faz as outras abas recarregarem (a versão anterior já ouve esse canal, e sem isso reabriria o banco convertido).
-- **Voltar atrás:** `git revert` do merge **não basta** (o app antigo recusa um banco mais novo). O commit `cd19fa8` tem as telas antigas com o formato 2 e abre os dados novos sem perder nada: é para ele que se volta. Testado.
+- **Voltar atrás:** `git revert` do merge **não basta** (o app antigo recusa um banco mais novo). O commit `190a76e` (substitui o `cd19fa8`) tem as telas antigas com o formato 2 e abre os dados novos sem perder nada: é para ele que se volta. Testado.
 - **Onde fica cada regra:** `domain/semana.ts` (cotas e ritmos), `domain/sugestoes.ts` (ordem sugerida e revisões de hoje), `domain/topicos.ts` (situação e próxima revisão), `domain/edital.ts` (leitura e plano da importação). As cotas usam só os registros do mês; "Alternar" lê o último estudo pelo índice `[materiaId+data]`.
 - **Desfazer a teoria** desfaz também as revisões do tópico. Marcar, desfazer e importar disparam o backup no Drive (RN43); criar, editar, mover e arquivar tópico não, como no cadastro.
 - **Título repetido** na matéria é bloqueado também quando o outro tópico está arquivado.
-- **Tela "Tópicos":** passa a se chamar "Tópicos e questões" na entrega 2. A troca de edital (RN92, RN94, RN95) também fica para ela: hoje, um arquivo que não traz todos os tópicos ativos do objetivo é recusado sem alterar nada. `metaDoMes` e `semanasRetaFinal` já existem nos dados, mas ainda não são usados.
+- **Entrega 2:** a troca de edital (RN92, RN94, RN95) fica para ela: hoje, um arquivo que não traz todos os tópicos ativos do objetivo é recusado sem alterar nada. `metaDoMes` e `semanasRetaFinal` já existem nos dados, mas ainda não são usados.
+
+### Calendário e simplificação (mesma entrega, aprovados em 2026-12-25)
+- **Telas:** Hoje (`/`), Calendário, Matérias (junta Cadastro e Tópicos), Estatísticas e Configurações; `/plano`, `/topicos` e `/cadastro` redirecionam. `app/navegacao.ts` alimenta a barra lateral e a de baixo (`BarraInferior`, menos de 1024 px). Nas seções antigas deste arquivo, "Principal" é a tela Hoje, "planejamento" são as matérias do mês (o nome continua na tabela e no código), o peso fica em Matérias e a meta, no diálogo "Mudar meta".
+- **Aprovado pelo usuário:** horas por dia da semana (padrão) com ajuste de um dia; o calendário abre na semana, com opção do mês; dia sem estudo não recebe plano, mas estudar nele continua permitido.
+- **`domain/calendario.ts` é puro e nada dele é gravado:** só `minutosPorDia` (segunda a domingo, ou `null` sem calendário) e `ajustesDia` ficam em `configuracoes`. Esses campos podem faltar em bancos e backups do formato 2 já criados: `garantirConfiguracoesPadrao` e o `.default` do esquema completam.
+- **Decidido na implementação:** o calendário vai até o fim do mês seguinte; blocos de até 1 h, e sobra do dia menor que 15 min vai para a matéria anterior; revisão ocupa 20 min e vem primeiro; "Começar" no calendário usa os minutos previstos sem mudar o último valor lembrado; matéria nova entra no mês por padrão; o lembrete de backup só aparece com algum estudo registrado; no celular, com sessão aberta, o cronômetro vem antes do estudo de hoje.
+- **Guia (RN106):** o passo 2 ocupa a tela Hoje sozinho enquanto não houver meta, sessão nem registro no mês. Nos E2E, `concluirGuia` passa por ele.
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.

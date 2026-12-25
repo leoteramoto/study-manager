@@ -57,7 +57,7 @@ describe('iniciarSessao', () => {
 
   it('exige matéria do planejamento', async () => {
     await definirPlanejamento([])
-    await expect(iniciarSessao(materia.id, 30)).rejects.toThrow('não está no planejamento')
+    await expect(iniciarSessao(materia.id, 30)).rejects.toThrow('não está entre as matérias do mês')
   })
 
   it('não aceita matéria arquivada nem inexistente', async () => {
@@ -135,7 +135,9 @@ describe('trocarMateriaDaSessao (RN16)', () => {
     await iniciarSessao(materia.id, 60, em(0))
     const antes = await obterSessao()
     await definirPlanejamento([materia.id])
-    await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow('não está no planejamento')
+    await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow(
+      'não está entre as matérias do mês',
+    )
     await arquivarMateria(outra.id)
     await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow('está arquivada')
     await expect(trocarMateriaDaSessao('nao-existe')).rejects.toThrow('não encontrada')

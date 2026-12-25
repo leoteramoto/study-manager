@@ -123,7 +123,7 @@ export function DialogoLancamento({ hoje, materias, objetivos, registro, onFecha
           <DialogHeader>
             <DialogTitle>{registro ? 'Editar lançamento' : 'Lançar estudo manual'}</DialogTitle>
             <DialogDescription>
-              O lançamento conta nas estatísticas e na tela Principal, como o tempo do cronômetro.
+              O lançamento conta nas estatísticas e na tela Hoje, como o tempo do cronômetro.
             </DialogDescription>
           </DialogHeader>
 
@@ -201,7 +201,7 @@ export function DialogoLancamento({ hoje, materias, objetivos, registro, onFecha
             </select>
             {grupos.length === 0 && !materiaAtualArquivada && (
               <p className="text-sm text-muted-foreground">
-                Nenhuma matéria ativa. Cadastre uma matéria na tela Cadastro.
+                Nenhuma matéria ativa. Cadastre uma matéria na tela Matérias.
               </p>
             )}
             {erros.materiaId && (

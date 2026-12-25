@@ -6,11 +6,11 @@ import type { PlanoSemanal } from './usePlanoSemanal'
 export function AvisoProvaPassada({ provas }: { provas: PlanoSemanal['provasPassadas'] }) {
   return provas.map(({ id, nome, dataProva }) => (
     <p key={id} role="status" className="rounded-lg border bg-muted px-3 py-2 text-sm">
-      A prova de {nome} foi em {formatarDataCurta(dataProva)}. Atualize a data no{' '}
-      <Link to="/cadastro" className="font-medium underline underline-offset-4">
-        Cadastro
+      A prova de {nome} foi em {formatarDataCurta(dataProva)}. Atualize a data em{' '}
+      <Link to="/materias" className="font-medium underline underline-offset-4">
+        Matérias
       </Link>{' '}
-      ou tire as matérias dela do planejamento.
+      ou tire as matérias dela do mês.
     </p>
   ))
 }

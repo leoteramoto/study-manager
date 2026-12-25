@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
+import { concluirGuia } from './apoio/telas'
 
 // Fuso e data fixos: 22/11/2026, 12:00 em Brasília.
 test.use({ timezoneId: 'America/Sao_Paulo' })
 const AGORA = new Date('2026-11-22T15:00:00.000Z')
 
 async function cadastrar(page: Page) {
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: 'Novo objetivo' }).click()
   const objetivo = page.getByRole('dialog', { name: 'Novo objetivo' })
   await objetivo.getByLabel('Nome').fill('Polícia Federal')
@@ -24,32 +25,27 @@ async function cadastrar(page: Page) {
   await expect(materia).toBeHidden()
 }
 
-async function irPara(page: Page, tela: 'Principal' | 'Estatísticas') {
+async function irPara(page: Page, tela: 'Hoje' | 'Estatísticas') {
   await page.getByRole('link', { name: tela }).first().click()
   await expect(page.getByRole('heading', { level: 1, name: tela })).toBeVisible()
 }
 
 function estudadoNaTabela(page: Page) {
-  // Colunas: Matéria | % | Peso | Tempo | Meta | Restante | Ações
-  return page.getByRole('row').filter({ hasText: 'Matemática PF' }).getByRole('cell').nth(3)
+  // Colunas: Matéria | % | Tempo | Meta | Restante | Ações
+  return page.getByRole('row').filter({ hasText: 'Matemática PF' }).getByRole('cell').nth(2)
 }
 
 function totalDoMes(page: Page) {
   return page.getByText('Total de novembro de 2026').locator('xpath=following-sibling::p[1]')
 }
 
-test('RF08: lançamento manual conta na Principal e nas Estatísticas, e a exclusão tira dos dois', async ({
+test('RF08: lançamento manual conta na tela Hoje e nas Estatísticas, e a exclusão tira dos dois', async ({
   page,
 }) => {
   await page.clock.setFixedTime(AGORA)
   await cadastrar(page)
 
-  await irPara(page, 'Principal')
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  await plano.getByLabel('Matemática-PF').check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
+  await concluirGuia(page, '20')
   await expect(estudadoNaTabela(page)).toHaveText('0h00')
 
   await irPara(page, 'Estatísticas')
@@ -76,11 +72,9 @@ test('RF08: lançamento manual conta na Principal e nas Estatísticas, e a exclu
   await expect(historico.getByRole('row').nth(1)).toContainText('Manual')
   await expect(totalDoMes(page)).toHaveText('0h45')
 
-  await irPara(page, 'Principal')
+  await irPara(page, 'Hoje')
   await expect(estudadoNaTabela(page)).toHaveText('0h45')
-  await expect(
-    page.getByRole('region', { name: 'Indicadores do mês' }).getByText('0h45'),
-  ).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Resumo do mês' }).getByText('0h45')).toBeVisible()
 
   await irPara(page, 'Estatísticas')
   await page
@@ -90,7 +84,7 @@ test('RF08: lançamento manual conta na Principal e nas Estatísticas, e a exclu
   await expect(page.getByText('Nenhum estudo registrado neste mês.')).toBeVisible()
   await expect(totalDoMes(page)).toHaveText('0h00')
 
-  await irPara(page, 'Principal')
+  await irPara(page, 'Hoje')
   await expect(estudadoNaTabela(page)).toHaveText('0h00')
 })
 

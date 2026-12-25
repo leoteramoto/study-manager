@@ -1,4 +1,3 @@
-import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,11 +11,13 @@ import type { ResumoEdital } from '@/domain/edital'
 
 interface Props {
   resultado: ResumoEdital & { nadaMudou: boolean }
+  /** As matérias novas entraram nas do mês. */
+  noMes: boolean
   onFechar: () => void
 }
 
 /** O que a importação mudou. */
-export function ResultadoEdital({ resultado, onFechar }: Props) {
+export function ResultadoEdital({ resultado, noMes, onFechar }: Props) {
   const { nadaMudou, materiasNovas, materiasRenomeadas, arquivadas } = resultado
   return (
     <Dialog
@@ -47,15 +48,14 @@ export function ResultadoEdital({ resultado, onFechar }: Props) {
               <dd>{resultado.topicosAlterados}</dd>
             </dl>
             {arquivadas.length > 0 && (
-              <p>Continuam arquivadas: {arquivadas.join(', ')}. Desarquive-as no Cadastro.</p>
+              <p>Continuam arquivadas: {arquivadas.join(', ')}. Desarquive-as em Matérias.</p>
             )}
             {materiasNovas.length > 0 && (
               <p>
-                As matérias novas ainda não estão no planejamento. Para estudá-las, adicione-as na{' '}
-                <Link to="/" className="font-medium underline underline-offset-4">
-                  tela Principal
-                </Link>
-                , em &quot;Editar planejamento&quot;.
+                {noMes
+                  ? 'As matérias novas já estão nas matérias do mês. '
+                  : 'As matérias novas ainda não estão nas matérias do mês. '}
+                Para mudar, use &quot;Escolher matérias do mês&quot;.
               </p>
             )}
           </div>

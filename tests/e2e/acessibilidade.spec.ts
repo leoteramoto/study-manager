@@ -1,8 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { concluirGuia } from './apoio/telas'
 
 // Revisão automática de acessibilidade (WCAG 2.1 A e AA, inclusive contraste)
-// nas 6 telas e nos diálogos principais, nos temas claro e escuro.
+// nas 5 telas, no guia e nos diálogos principais, nos temas claro e escuro.
 test.use({ timezoneId: 'America/Sao_Paulo' })
 
 async function semViolacoes(page: Page, contexto: string) {
@@ -26,7 +27,7 @@ async function semViolacoes(page: Page, contexto: string) {
 
 /** Dados mínimos para as tabelas não ficarem vazias. */
 async function prepararDados(page: Page) {
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: 'Novo objetivo' }).click()
   const objetivo = page.getByRole('dialog', { name: 'Novo objetivo' })
   await objetivo.getByLabel('Nome').fill('Polícia Federal')
@@ -44,7 +45,6 @@ async function prepararDados(page: Page) {
   await expect(materia).toBeHidden()
 
   // Dois tópicos, um deles com a revisão atrasada.
-  await page.getByRole('link', { name: 'Tópicos' }).first().click()
   await page.getByRole('button', { name: /^Matemática/ }).click()
   await page.getByRole('button', { name: 'Colar lista' }).click()
   const lista = page.getByRole('dialog', { name: 'Colar lista de tópicos' })
@@ -58,14 +58,7 @@ async function prepararDados(page: Page) {
   await teoria.getByRole('button', { name: 'Salvar' }).click()
   await expect(teoria).toBeHidden()
 
-  await page.getByRole('link', { name: 'Principal' }).first().click()
-  await page.getByLabel(/^Meta mensal/).fill('20')
-  await page.getByLabel(/^Meta mensal/).press('Enter')
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  await plano.getByLabel('Matemática-PF').check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
+  await concluirGuia(page, '20')
 
   await page.getByRole('link', { name: 'Estatísticas' }).first().click()
   await page.getByRole('button', { name: 'Lançar estudo manual' }).click()
@@ -81,13 +74,16 @@ for (const tema of ['light', 'dark'] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: tema })
+    // O guia de primeiros passos, antes de existir qualquer dado.
+    await page.goto('./')
+    await expect(page.getByText('Passo 1 de 2')).toBeVisible()
+    await semViolacoes(page, 'guia, passo 1')
     await prepararDados(page)
 
     for (const [rota, titulo] of [
-      ['./#/', 'Principal'],
-      ['./#/plano', 'Plano'],
-      ['./#/topicos', 'Tópicos'],
-      ['./#/cadastro', 'Cadastro'],
+      ['./#/', 'Hoje'],
+      ['./#/calendario', 'Calendário'],
+      ['./#/materias', 'Matérias'],
       ['./#/estatisticas', 'Estatísticas'],
       ['./#/configuracoes', 'Configurações'],
     ] as const) {
@@ -98,10 +94,10 @@ for (const tema of ['light', 'dark'] as const) {
       await semViolacoes(page, titulo)
     }
 
-    await page.goto('./#/topicos')
+    await page.goto('./#/materias')
     await page.getByRole('button', { name: /^Matemática/ }).click()
     await expect(page.getByText(/revisão atrasada/)).toBeVisible()
-    await semViolacoes(page, 'Tópicos com a matéria aberta')
+    await semViolacoes(page, 'Matérias com os tópicos abertos')
     await page.getByTestId('arquivo-edital').setInputFiles({
       name: 'edital.json',
       mimeType: 'application/json',
@@ -120,10 +116,28 @@ for (const tema of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape')
 
     await page.goto('./#/')
-    await page.getByRole('button', { name: 'Editar planejamento' }).click()
-    await expect(page.getByRole('dialog', { name: 'Editar planejamento' })).toBeVisible()
+    await page.getByRole('button', { name: 'Escolher matérias do mês' }).click()
+    await expect(page.getByRole('dialog', { name: 'Escolher matérias do mês' })).toBeVisible()
     await semViolacoes(page, 'diálogo Editar planejamento')
     await page.keyboard.press('Escape')
+
+    await page.goto('./#/calendario')
+    for (const dia of ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']) {
+      await page.getByLabel(dia).fill('1h30')
+    }
+    await page.getByRole('button', { name: 'Montar meu calendário' }).click()
+    const hoje = page.locator('button[aria-current="date"]')
+    await expect(hoje).toBeVisible()
+    await semViolacoes(page, 'Calendário da semana')
+    await page.getByRole('button', { name: 'Mês', exact: true }).click()
+    await semViolacoes(page, 'Calendário do mês')
+    await hoje.click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await semViolacoes(page, 'diálogo do dia')
+    await page.keyboard.press('Escape')
+    await page.goto('./#/')
+    await expect(page.getByRole('list', { name: 'Estudos de hoje' })).toBeVisible()
+    await semViolacoes(page, 'Hoje com calendário')
 
     await page.goto('./#/estatisticas')
     await page.getByRole('button', { name: /^Excluir registro de Matemática-PF/ }).click()
@@ -135,7 +149,7 @@ for (const tema of ['light', 'dark'] as const) {
     await page.getByLabel('Matéria', { exact: true }).selectOption({ label: 'Matemática-PF' })
     await page.getByRole('button', { name: 'Iniciar' }).click()
     await expect(page.getByRole('table').getByText('Estudando')).toBeVisible()
-    await semViolacoes(page, 'Principal com sessão em andamento')
+    await semViolacoes(page, 'Hoje com sessão em andamento')
   })
 }
 
@@ -145,10 +159,9 @@ test('em 360 px, nenhuma tela tem rolagem horizontal da página (as tabelas rola
   await prepararDados(page)
   await page.setViewportSize({ width: 360, height: 740 })
   for (const [rota, titulo] of [
-    ['./#/', 'Principal'],
-    ['./#/plano', 'Plano'],
-    ['./#/topicos', 'Tópicos'],
-    ['./#/cadastro', 'Cadastro'],
+    ['./#/', 'Hoje'],
+    ['./#/calendario', 'Calendário'],
+    ['./#/materias', 'Matérias'],
     ['./#/estatisticas', 'Estatísticas'],
     ['./#/configuracoes', 'Configurações'],
   ] as const) {
@@ -162,14 +175,29 @@ test('em 360 px, nenhuma tela tem rolagem horizontal da página (as tabelas rola
     expect(larguras.pagina, `rolagem horizontal em ${titulo}`).toBeLessThanOrEqual(larguras.janela)
   }
 
-  // No Planejamento cada matéria vira um bloco: nem a tabela rola na horizontal.
+  // Calendário montado: a semana e o mês cabem na tela.
+  await page.goto('./#/calendario')
+  await page.getByLabel('Segunda').fill('2')
+  await page.getByLabel('Sábado').fill('3')
+  await page.getByRole('button', { name: 'Montar meu calendário' }).click()
+  for (const visao of ['Semana', 'Mês']) {
+    await page.getByRole('button', { name: visao, exact: true }).click()
+    await expect(page.locator('button[aria-current="date"]')).toBeVisible()
+    const excesso = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+    expect(excesso, `rolagem horizontal no calendário (${visao})`).toBeLessThanOrEqual(0)
+    await semViolacoes(page, `calendário em 360 px (${visao})`)
+  }
+
+  // Na lista do mês cada matéria vira um bloco: nem a tabela rola na horizontal.
   await page.goto('./#/')
-  const tabela = page.getByRole('table', { name: 'Matérias do planejamento do mês' })
+  const tabela = page.getByRole('table', { name: 'Matérias do mês' })
   await expect(tabela.getByRole('row').filter({ hasText: 'Matemática PF' })).toBeVisible()
   const sobra = await tabela.evaluate((t) => {
     const caixa = t.parentElement ?? t
     return caixa.scrollWidth - caixa.clientWidth
   })
-  expect(sobra, 'rolagem horizontal da lista do Planejamento').toBeLessThanOrEqual(0)
-  await semViolacoes(page, 'Principal em 360 px')
+  expect(sobra, 'rolagem horizontal da lista do mês').toBeLessThanOrEqual(0)
+  await semViolacoes(page, 'Hoje em 360 px')
 })

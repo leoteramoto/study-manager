@@ -4,28 +4,24 @@ import { LinhaPlanejamento } from './LinhaPlanejamento'
 
 interface Props {
   linhas: Linha[]
-  onSalvarPeso: (materiaId: string, peso: number) => void
-  onRemover: (materiaId: string) => void
 }
 
 const COLUNAS = [
   { titulo: 'Matéria', direita: false },
   { titulo: '% Concluída', direita: false },
-  { titulo: 'Peso', direita: false },
   { titulo: 'Tempo estudado', direita: true },
   { titulo: 'Meta da matéria', direita: true },
   { titulo: 'Tempo restante', direita: true },
-  { titulo: 'Ações', direita: true },
 ] as const
 
-/** Tabela principal do planejamento (RF05). */
-export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
+/** Lista das matérias do mês (RF05). O peso é ajustado na tela Matérias. */
+export function TabelaPlanejamento({ linhas }: Props) {
   const { sessao, minutos, iniciar } = useCronometro()
 
   if (linhas.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        Nenhuma matéria no planejamento. Use "Editar planejamento" para adicionar.
+        Nenhuma matéria neste mês. Use "Escolher matérias do mês" para adicionar.
       </p>
     )
   }
@@ -34,7 +30,7 @@ export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
     <div className="@container overflow-x-auto">
       {/* `role` explícito: no bloco, o `display` muda e o navegador perderia a semântica. */}
       <table role="table" className="block w-full text-sm @3xl:table">
-        <caption className="sr-only">Matérias do planejamento do mês</caption>
+        <caption className="sr-only">Matérias do mês</caption>
         <thead role="rowgroup" className="hidden @3xl:table-header-group">
           <tr role="row" className="border-b text-left text-muted-foreground">
             {COLUNAS.map(({ titulo, direita }) => (
@@ -60,8 +56,6 @@ export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
               onIniciar={(materiaId) => {
                 if (minutos !== null) void iniciar(materiaId, minutos)
               }}
-              onSalvarPeso={onSalvarPeso}
-              onRemover={onRemover}
             />
           ))}
         </tbody>

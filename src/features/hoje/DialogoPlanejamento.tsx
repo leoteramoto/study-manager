@@ -71,10 +71,10 @@ export function DialogoPlanejamento({ selecionadasIniciais, onFechar }: Props) {
     >
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Editar planejamento</DialogTitle>
+          <DialogTitle>Escolher matérias do mês</DialogTitle>
           <DialogDescription>
-            Marque as matérias que entram na meta do mês. Tirar uma matéria do planejamento não
-            apaga o tempo já estudado.
+            Marque as matérias que entram na meta do mês. Tirar uma matéria do mês não apaga o tempo
+            já estudado.
           </DialogDescription>
         </DialogHeader>
 
@@ -82,7 +82,7 @@ export function DialogoPlanejamento({ selecionadasIniciais, onFechar }: Props) {
           <p className="text-sm text-muted-foreground">Carregando…</p>
         ) : grupos.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Nenhuma matéria ativa. Cadastre matérias na tela Cadastro.
+            Nenhuma matéria ativa. Crie as matérias na tela Matérias.
           </p>
         ) : (
           <div className="grid gap-4">

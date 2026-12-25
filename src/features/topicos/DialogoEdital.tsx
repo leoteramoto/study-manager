@@ -48,13 +48,15 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
   const comBackup = useComBackup()
   const [ligacoes, setLigacoes] = useState<Record<number, string>>({})
   const [aceitar, setAceitar] = useState(true)
+  const [estudar, setEstudar] = useState(true)
   const [copia, setCopia] = useState<'pendente' | 'gerando' | 'baixada'>('pendente')
   const [erroCopia, setErroCopia] = useState<string | null>(null)
   const [resultado, setResultado] = useState<Awaited<ReturnType<typeof importarEdital>> | null>(
     null,
   )
 
-  if (resultado) return <ResultadoEdital resultado={resultado} onFechar={onFechar} />
+  if (resultado)
+    return <ResultadoEdital resultado={resultado} noMes={estudar} onFechar={onFechar} />
 
   const { objetivo, temTopicos, correspondencias, livres } = analise
   const mudancas = mudancasDoConcurso(edital, analise)
@@ -93,7 +95,7 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
             ligacoes: Object.fromEntries(Object.entries(ligacoes).filter(([, valor]) => valor)),
             aceitarDadosDoConcurso: aceitar,
           }
-          setResultado(await importarEdital(edital, escolhas))
+          setResultado(await importarEdital(edital, escolhas, estudar))
           return false // o resultado toma o lugar do formulário
         })
       }
@@ -164,6 +166,21 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
             </div>
           ))}
         </fieldset>
+      )}
+
+      {semPar.length > ligadas.filter(Boolean).length && (
+        <div className="flex items-center gap-3">
+          <Checkbox
+            id={`${id}-estudar`}
+            checked={estudar}
+            onCheckedChange={(valor) => {
+              setEstudar(valor === true)
+            }}
+          />
+          <Label htmlFor={`${id}-estudar`} className="leading-normal">
+            Estudar as matérias novas neste mês
+          </Label>
+        </div>
       )}
 
       {temTopicos && (

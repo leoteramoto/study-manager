@@ -1,4 +1,6 @@
-import { Outlet } from 'react-router'
+import { SettingsIcon } from 'lucide-react'
+import { NavLink, Outlet } from 'react-router'
+import { Button } from '@/components/ui/button'
 import { LembreteBackup } from '@/features/backup/LembreteBackup'
 import { IndicadorSessao } from '@/features/cronometro/IndicadorSessao'
 import { ProvedorCronometro } from '@/features/cronometro/ProvedorCronometro'
@@ -6,9 +8,9 @@ import { IndicadorNuvem } from '@/features/nuvem/IndicadorNuvem'
 import { ProvedorNuvem } from '@/features/nuvem/ProvedorNuvem'
 import { AvisoNovaVersao } from '../pwa/AvisoNovaVersao'
 import { SeletorTema } from '../tema/SeletorTema'
+import { BarraInferior } from './BarraInferior'
 import { BarraLateral } from './BarraLateral'
 import { Marca } from './Marca'
-import { MenuMobile } from './MenuMobile'
 
 export function Layout() {
   return (
@@ -31,7 +33,6 @@ export function Layout() {
           <BarraLateral />
           <LembreteBackup />
           <header className="bg-background/95 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-4 backdrop-blur lg:px-8">
-            <MenuMobile />
             <div className="lg:hidden">
               <Marca />
             </div>
@@ -42,11 +43,17 @@ export function Layout() {
               <IndicadorNuvem />
               <AvisoNovaVersao />
               <SeletorTema />
+              <Button asChild variant="ghost" size="icon" className="lg:hidden">
+                <NavLink to="/configuracoes" aria-label="Configurações" title="Configurações">
+                  <SettingsIcon aria-hidden="true" />
+                </NavLink>
+              </Button>
             </div>
           </header>
-          <main id="conteudo" tabIndex={-1} className="p-4 outline-none lg:p-8">
+          <main id="conteudo" tabIndex={-1} className="p-4 pb-24 outline-none lg:p-8">
             <Outlet />
           </main>
+          <BarraInferior />
         </div>
       </ProvedorCronometro>
     </ProvedorNuvem>

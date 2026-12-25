@@ -3,13 +3,15 @@ import { useMemo } from 'react'
 import { buscarUltimosEstudos } from '@/db/registrosRepositorio'
 import { listarMarcacoes, listarTopicos } from '@/db/topicosRepositorio'
 import { INTERVALOS_PADRAO, RITMO_PADRAO } from '@/domain/migracao'
-import { calcularCotas, parteDaSemana } from '@/domain/semana'
+import { montarCalendario } from '@/domain/calendario'
+import { minutosDoDia } from '@/domain/disponibilidade'
+import { calcularCotas } from '@/domain/semana'
 import { listarRevisoes, sugerirEstudos } from '@/domain/sugestoes'
-import { calcularSituacoes } from '@/domain/topicos'
+import { calcularSituacoes, situacaoDe } from '@/domain/topicos'
 import type { DadosPlanejamento } from './useDadosPlanejamento'
 
 /**
- * Cotas da semana, revisões e "O que estudar agora" (RN70–RN78). Tudo é
+ * Partes da semana, revisões, sugestões e calendário (RN70–RN78, RN99–RN103). Tudo é
  * calculado dos registros e das marcações; nada é gravado.
  */
 export function usePlanoSemanal({
@@ -32,16 +34,30 @@ export function usePlanoSemanal({
     [idsHistorico],
   )
 
+  const minutosPorDia = configuracoes?.minutosPorDia ?? null
+  const ajustes = configuracoes?.ajustesDia
+  const disponibilidade = useMemo(
+    () => (minutosPorDia === null ? null : { minutosPorDia, ajustes: ajustes ?? [] }),
+    [minutosPorDia, ajustes],
+  )
+  const provas = useMemo(
+    () => new Map((objetivos ?? []).map((o) => [o.id, o.dataProva])),
+    [objetivos],
+  )
+
   const cotas = useMemo(
     () =>
       calcularCotas({
         linhas,
         registros: registros ?? [],
-        provas: new Map((objetivos ?? []).map((o) => [o.id, o.dataProva])),
+        provas,
         ritmo,
         hoje,
+        ...(disponibilidade && {
+          pesoDoDia: (data: string) => minutosDoDia(disponibilidade, data),
+        }),
       }),
-    [linhas, registros, objetivos, ritmo, hoje],
+    [linhas, registros, provas, ritmo, hoje, disponibilidade],
   )
   const situacoes = useMemo(
     () => calcularSituacoes(marcacoes ?? [], intervalos),
@@ -69,6 +85,31 @@ export function usePlanoSemanal({
       }),
     [linhas, cotas, ritmo, ultimoEstudo, topicos, situacoes, hoje],
   )
+  /** `null` enquanto as horas de estudo não forem definidas (RN99). */
+  const calendario = useMemo(() => {
+    if (!disponibilidade) return null
+    const noPlano = new Set(linhas.map((l) => l.materiaId))
+    const futuras = (topicos ?? [])
+      .flatMap(({ id, materiaId, ativo, ordem }) => {
+        const venceEm = situacaoDe(situacoes, id).proximaRevisaoEm
+        return ativo && venceEm !== null && noPlano.has(materiaId)
+          ? [{ topicoId: id, materiaId, venceEm, ordem }]
+          : []
+      })
+      .sort((a, b) =>
+        a.venceEm === b.venceEm ? a.ordem - b.ordem : a.venceEm < b.venceEm ? -1 : 1,
+      )
+    return montarCalendario({
+      linhas,
+      registros: registros ?? [],
+      provas,
+      ritmo,
+      hoje,
+      disponibilidade,
+      revisoes: futuras,
+      ultimoEstudo: ultimoEstudo ?? new Map<string, string>(),
+    })
+  }, [disponibilidade, linhas, topicos, situacoes, registros, provas, ritmo, hoje, ultimoEstudo])
   const provasPassadas = useMemo(() => {
     const comMaterias = new Set(linhas.map((l) => l.objetivoId))
     return (objetivos ?? []).flatMap(({ id, nome, dataProva }) =>
@@ -83,7 +124,10 @@ export function usePlanoSemanal({
       carregando || topicos === undefined || marcacoes === undefined || ultimoEstudo === undefined,
     ritmo,
     hoje,
-    semana: parteDaSemana(hoje),
+    disponibilidade,
+    calendario,
+    linhas,
+    topicos,
     cotas,
     situacoes,
     revisoes,

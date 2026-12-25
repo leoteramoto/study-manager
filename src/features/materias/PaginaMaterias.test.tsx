@@ -6,10 +6,11 @@ import { db } from '@/db/banco'
 import { garantirConfiguracoesPadrao, hojeNoFuso } from '@/db/configuracoesRepositorio'
 import { criarMateria } from '@/db/materiasRepositorio'
 import { criarObjetivo } from '@/db/objetivosRepositorio'
+import { definirPlanejamento } from '@/db/planejamentoRepositorio'
 import { criarTopico, marcarTeoria } from '@/db/topicosRepositorio'
 import { formatarDataCurta, somarDias } from '@/domain/tempo'
 import { baixarArquivo } from '@/lib/download'
-import { PaginaTopicos } from './PaginaTopicos'
+import { PaginaMaterias } from './PaginaMaterias'
 
 vi.mock('@/lib/download', () => ({ baixarArquivo: vi.fn() }))
 
@@ -30,7 +31,7 @@ afterEach(() => {
 function abrir() {
   render(
     <MemoryRouter>
-      <PaginaTopicos />
+      <PaginaMaterias />
     </MemoryRouter>,
   )
   return userEvent.setup()
@@ -54,7 +55,7 @@ describe('tópicos', () => {
   it('cola uma lista, avisa dos repetidos e mostra a % vista', async () => {
     await cenario()
     const usuario = abrir()
-    await usuario.click(await screen.findByRole('button', { name: /Português/ }))
+    await usuario.click(await screen.findByRole('button', { name: /^Português/ }))
     await usuario.click(screen.getByRole('button', { name: 'Colar lista' }))
     const dialogo = screen.getByRole('dialog', { name: 'Colar lista de tópicos' })
     expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled()
@@ -69,7 +70,7 @@ describe('tópicos', () => {
     expect(await screen.findByText(/próxima revisão em/)).toHaveTextContent(
       `Visto em ${formatarDataCurta(hoje)} · próxima revisão em ${formatarDataCurta(somarDias(hoje, 1))}`,
     )
-    expect(screen.getAllByText('1 de 2 tópicos vistos (50%)')).toHaveLength(2)
+    expect(screen.getAllByText(/1 de 2 tópicos vistos \(50%\)/)).toHaveLength(2)
   })
 
   it('revisa um tópico atrasado e desfaz', async () => {
@@ -77,7 +78,7 @@ describe('tópicos', () => {
     const { id } = await criarTopico(materia.id, topico('Crase'))
     await marcarTeoria(id, somarDias(hoje, -5))
     const usuario = abrir()
-    await usuario.click(await screen.findByRole('button', { name: /Português/ }))
+    await usuario.click(await screen.findByRole('button', { name: /^Português/ }))
     expect(screen.getByText(/revisão atrasada desde/)).toBeInTheDocument()
     await usuario.click(screen.getByRole('button', { name: 'Revisei hoje: Crase' }))
     expect(await screen.findByText(/1 revisão feita/)).toHaveTextContent(
@@ -92,7 +93,7 @@ describe('tópicos', () => {
     const materia = await cenario()
     await criarTopico(materia.id, topico('Crase'))
     const usuario = abrir()
-    await usuario.click(await screen.findByRole('button', { name: /Português/ }))
+    await usuario.click(await screen.findByRole('button', { name: /^Português/ }))
     await usuario.click(screen.getByRole('button', { name: 'Mais ações: Crase' }))
     await usuario.click(screen.getByRole('menuitem', { name: 'Editar' }))
     const dialogo = screen.getByRole('dialog', { name: 'Editar tópico' })
@@ -106,25 +107,62 @@ describe('tópicos', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Mais ações: Uso da crase' }))
     await usuario.click(screen.getByRole('menuitem', { name: 'Arquivar' }))
-    expect(await screen.findByText('Nenhum tópico nesta matéria.')).toBeInTheDocument()
+    expect(await screen.findByText(/^Nenhum tópico nesta matéria\./)).toBeInTheDocument()
     await usuario.click(screen.getByLabelText('Mostrar arquivados'))
     expect(screen.getByText('Arquivado')).toBeInTheDocument()
+  })
+})
+
+describe('peso', () => {
+  it('peso: arredonda 1,25 para 1,3; zero é rejeitado e vazio volta ao valor anterior', async () => {
+    const mat = await cenario()
+    await definirPlanejamento([mat.id])
+    const usuario = abrir()
+
+    const peso = await screen.findByLabelText('Peso de Português-ANPD')
+    await usuario.clear(peso)
+    await usuario.type(peso, '1,25{Enter}')
+    await waitFor(() => {
+      expect(peso).toHaveValue('1,3')
+    })
+
+    await usuario.clear(peso)
+    await usuario.type(peso, '0{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('O peso deve ser no mínimo 0,1.')
+    expect(peso).toHaveValue('1,3')
+
+    await usuario.clear(peso)
+    await usuario.tab()
+    expect(peso).toHaveValue('1,3')
+
+    await usuario.clear(peso)
+    await usuario.type(peso, '5{Escape}')
+    expect(peso).toHaveValue('1,3')
+    expect((await db.planejamento.get(mat.id))?.peso).toBe(1.3)
+  })
+
+  it('fora das matérias do mês, não tem peso', async () => {
+    await cenario()
+    abrir()
+    expect(await screen.findByText('Fora do mês')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Peso/)).not.toBeInTheDocument()
   })
 })
 
 describe('importar edital', () => {
   it('app vazio: cria tudo; importar de novo pede a cópia e não muda nada', async () => {
     const usuario = abrir()
-    await screen.findByText(/Nenhum objetivo ativo/)
+    await screen.findByText(/Nenhum objetivo cadastrado/)
     const arquivo = edital([{ nome: 'Português', topicos: [{ id: uuid(1), titulo: 'Crase' }] }])
     await usuario.upload(screen.getByTestId('arquivo-edital'), arquivo)
     let dialogo = await screen.findByRole('dialog', { name: 'Importar edital: ANPD' })
     expect(await db.objetivos.count()).toBe(0)
     await usuario.click(within(dialogo).getByRole('button', { name: 'Importar' }))
     dialogo = await screen.findByRole('dialog', { name: 'Edital importado' })
-    expect(dialogo).toHaveTextContent('As matérias novas ainda não estão no planejamento')
+    expect(dialogo).toHaveTextContent('As matérias novas já estão nas matérias do mês')
     await usuario.click(within(dialogo).getByRole('button', { name: 'Concluir' }))
     expect(await screen.findByText(/Prova em 18\/04\/2099/)).toBeInTheDocument()
+    expect(await db.planejamento.count()).toBe(1)
 
     await usuario.upload(screen.getByTestId('arquivo-edital'), arquivo)
     dialogo = await screen.findByRole('dialog', { name: 'Importar edital: ANPD' })
@@ -147,7 +185,8 @@ describe('importar edital', () => {
     )
     const dialogo = await screen.findByRole('dialog', { name: 'Importar edital: ANPD' })
     expect(dialogo).toHaveTextContent('sem data → 18/04/2099')
-    await usuario.click(within(dialogo).getByRole('checkbox'))
+    expect(within(dialogo).getByLabelText('Estudar as matérias novas neste mês')).toBeChecked()
+    await usuario.click(within(dialogo).getByRole('checkbox', { name: /dados do concurso/ }))
     await usuario.selectOptions(within(dialogo).getByLabelText('Língua Portuguesa'), materia.id)
     await usuario.click(within(dialogo).getByRole('button', { name: 'Importar' }))
     expect(await screen.findByText('Português → Língua Portuguesa')).toBeInTheDocument()
@@ -155,6 +194,7 @@ describe('importar edital', () => {
       { id: materia.id, codigo: 'Língua Portuguesa-ANPD' },
     ])
     expect((await db.objetivos.toArray())[0]?.dataProva).toBeNull()
+    expect(await db.planejamento.count()).toBe(0)
   })
 
   it('arquivo inválido: mostra onde está o erro e não abre a importação', async () => {

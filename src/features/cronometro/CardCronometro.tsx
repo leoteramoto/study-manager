@@ -25,7 +25,7 @@ interface Props {
   materias: readonly MateriaDoPlano[]
 }
 
-/** Card do cronômetro na tela Principal (RN15, RN16, RN13). */
+/** Card do cronômetro na tela Hoje (RN15, RN16, RN13). */
 export function CardCronometro({ materias }: Props) {
   const {
     sessao,
@@ -74,7 +74,7 @@ export function CardCronometro({ materias }: Props) {
         {erro && <AvisoErro mensagem={erro} onFechar={limparErro} />}
         {planoVazio && !emSessao && (
           <p role="status" className="text-sm text-muted-foreground">
-            Adicione matérias ao planejamento para usar o cronômetro.
+            Escolha as matérias do mês para usar o cronômetro.
           </p>
         )}
 

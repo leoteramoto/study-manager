@@ -16,7 +16,7 @@ import { useExecutar } from '@/lib/useExecutar'
 import { DialogoEdital } from './DialogoEdital'
 
 /** Botão "Importar edital" e a conferência antes de gravar (RF14). */
-export function ImportarEdital() {
+export function ImportarEdital({ variante = 'default' }: { variante?: 'default' | 'outline' }) {
   const entrada = useRef<HTMLInputElement>(null)
   const { erro, executar, limparErro } = useExecutar()
   const [aberto, setAberto] = useState<{ edital: Edital; analise: AnaliseEdital } | null>(null)
@@ -46,7 +46,7 @@ export function ImportarEdital() {
         data-testid="arquivo-edital"
         onChange={escolherArquivo}
       />
-      <Button onClick={() => entrada.current?.click()}>
+      <Button variant={variante} onClick={() => entrada.current?.click()}>
         <FileUpIcon />
         Importar edital
       </Button>

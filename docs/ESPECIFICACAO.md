@@ -308,7 +308,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 
 ## Non-functional requirements
 
-- **Platform:** desktop first (1280 px and up), using the horizontal space: fixed sidebar and wide tables. The layout is responsive down to 360 px, with a collapsible menu and horizontally scrolling tables, with no dedicated mobile polish in the MVP.
+- **Platform:** desktop first (1280 px and up), using the horizontal space: fixed sidebar and wide tables. The layout is responsive down to 360 px, with a bottom navigation bar and horizontally scrolling tables, with no dedicated mobile polish in the MVP.
 - **Browsers:** current versions of Chrome, Edge and Firefox. Safari where possible.
 - **Offline:** 100% functional without internet after the first load. Installable as a PWA.
 - **Performance:** initial load under 2 s; smooth screens with 20,000 records (calculations with `useMemo` and indexed queries).
@@ -384,8 +384,8 @@ Build **one phase at a time**. At the end of each phase, run lint, tests and bui
 - *Acceptance:* the criteria of RF11.
 
 ### Phase 10 – Study tracking
-- RF13 to RF17 and RN62–RN98, as described in "Phase 10 addendum" below, in two deliveries, each with its own pull request.
-- *Acceptance:* the criteria of RF13 to RF17.
+- RF13 to RF18 and RN62–RN107, as described in "Phase 10 addendum" below, in two deliveries, each with its own pull request.
+- *Acceptance:* the criteria of RF13 to RF18.
 
 ### Phase 9 – Joining the data of two devices
 - RF12 and RN54–RN61, as described in "Phase 9 addendum" below.
