@@ -1,6 +1,8 @@
 // Tipos das tabelas do IndexedDB, conforme a seção "Data model" da especificação.
 // Datas-hora: ISO em UTC. Datas de calendário: `YYYY-MM-DD` no fuso configurado.
 
+import type { AjusteDia } from '@/domain/disponibilidade'
+
 export interface Objetivo {
   id: string
   nome: string
@@ -129,5 +131,9 @@ export interface Configuracoes {
   intervalosRevisaoDias: number[]
   /** Meta aceita para um mês só (RN83). */
   metaDoMes: { mes: string; horas: number } | null
+  /** Minutos de estudo de segunda a domingo; `null` = sem calendário (RN99). */
+  minutosPorDia: number[] | null
+  /** Dias com horas próprias, em ordem; 0 = folga (RN100). */
+  ajustesDia: AjusteDia[]
   schemaVersion: number
 }

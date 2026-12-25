@@ -27,6 +27,8 @@ export function converterConfiguracoes(linha: object): object {
     ritmoEstudo: RITMO_PADRAO,
     intervalosRevisaoDias: [...INTERVALOS_PADRAO],
     metaDoMes: null,
+    minutosPorDia: null,
+    ajustesDia: [],
     ...linha,
     schemaVersion: 2,
   }

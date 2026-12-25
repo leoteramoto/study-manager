@@ -3,6 +3,7 @@ import { db, SCHEMA_VERSION } from './banco'
 import { ErroNegocio, validarOuFalhar } from './erros'
 import type { Configuracoes } from './tipos'
 import { esquemaMetaMensal } from '@/domain/calculos'
+import { comAjuste, esquemaAjuste, esquemaMinutosPorDia } from '@/domain/disponibilidade'
 import { INTERVALOS_PADRAO, RITMO_PADRAO } from '@/domain/migracao'
 import { canonizarFuso, detectarFusoNavegador } from '@/lib/fuso'
 import { SOM_PADRAO, SONS } from '@/lib/sons'
@@ -22,20 +23,29 @@ export function criarConfiguracoesPadrao(fusoHorario = detectarFusoNavegador()):
     ritmoEstudo: RITMO_PADRAO,
     intervalosRevisaoDias: [...INTERVALOS_PADRAO],
     metaDoMes: null,
+    minutosPorDia: null,
+    ajustesDia: [],
     schemaVersion: SCHEMA_VERSION,
   }
 }
 
 /**
  * Cria a linha padrão de configurações se ela ainda não existir.
- * Nunca sobrescreve uma linha existente. Retorna `true` quando criou
+ * Nunca sobrescreve um valor existente: só completa campos que faltarem (a
+ * versão de teste da Fase 10 gravava o formato 2 sem as horas de estudo). Retorna `true` quando criou
  * (ou seja, na primeira execução do app).
  */
 export async function garantirConfiguracoesPadrao(): Promise<boolean> {
   return db.transaction('rw', db.configuracoes, async () => {
     const existente = await db.configuracoes.get(ID_CONFIGURACOES)
-    if (existente) return false
-    await db.configuracoes.add(criarConfiguracoesPadrao())
+    const padrao = criarConfiguracoesPadrao()
+    if (existente) {
+      if (Object.keys(padrao).some((campo) => !(campo in existente))) {
+        await db.configuracoes.put({ ...padrao, ...existente })
+      }
+      return false
+    }
+    await db.configuracoes.add(padrao)
     return true
   })
 }
@@ -51,6 +61,24 @@ export async function obterConfiguracoes(): Promise<Configuracoes | undefined> {
 export async function definirMetaMensal(horas: number): Promise<void> {
   const meta = validarOuFalhar(esquemaMetaMensal, horas)
   await db.configuracoes.update(ID_CONFIGURACOES, { metaMensalHoras: meta })
+}
+
+/** Horas de estudo de segunda a domingo; `null` desliga o calendário (RN99). */
+export async function definirMinutosPorDia(minutos: number[] | null): Promise<void> {
+  const minutosPorDia = minutos === null ? null : validarOuFalhar(esquemaMinutosPorDia, minutos)
+  await db.configuracoes.update(ID_CONFIGURACOES, { minutosPorDia })
+}
+
+/** Horas de um dia só, 0 para folga ou `null` para voltar ao padrão (RN100). */
+export async function ajustarDia(data: string, minutos: number | null): Promise<void> {
+  if (minutos !== null) validarOuFalhar(esquemaAjuste, { data, minutos })
+  await db.transaction('rw', db.configuracoes, async () => {
+    const configuracoes = await db.configuracoes.get(ID_CONFIGURACOES)
+    if (!configuracoes) return
+    await db.configuracoes.update(ID_CONFIGURACOES, {
+      ajustesDia: comAjuste(configuracoes.ajustesDia, data, minutos),
+    })
+  })
 }
 
 /** Liga ou desliga as notificações do sistema (RN39). */

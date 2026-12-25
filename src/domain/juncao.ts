@@ -298,8 +298,13 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
   const daqui = aproveitar(local.planejamento)
   const planejamento = daqui.length > 0 ? daqui : aproveitar(outro.planejamento)
   const metaTrazida = local.configuracoes.metaMensalHoras === null
+  // As horas de estudo e os dias ajustados andam juntos (RN98).
+  const { minutosPorDia, ajustesDia } =
+    local.configuracoes.minutosPorDia === null ? outro.configuracoes : local.configuracoes
   const configuracoes = {
     ...local.configuracoes,
+    minutosPorDia,
+    ajustesDia,
     metaMensalHoras: local.configuracoes.metaMensalHoras ?? outro.configuracoes.metaMensalHoras,
     // A meta aceita para um mês acompanha a meta mensal (RN83).
     metaDoMes: metaTrazida ? outro.configuracoes.metaDoMes : local.configuracoes.metaDoMes,

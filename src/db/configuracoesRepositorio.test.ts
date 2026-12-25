@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db, SCHEMA_VERSION } from './banco'
 import {
+  ajustarDia,
   criarConfiguracoesPadrao,
   definirFuso,
+  definirMinutosPorDia,
   definirSom,
   garantirConfiguracoesPadrao,
   ID_CONFIGURACOES,
   obterConfiguracoes,
 } from './configuracoesRepositorio'
+import type { Configuracoes } from './tipos'
 import { popularDadosDeTeste } from './seedDesenvolvimento'
 
 beforeEach(async () => {
@@ -59,8 +62,44 @@ describe('configurações padrão', () => {
       ritmoEstudo: 'equilibrado',
       intervalosRevisaoDias: [1, 7, 30],
       metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
       schemaVersion: SCHEMA_VERSION,
     })
+  })
+
+  it('completa os campos que faltam sem trocar os que existem', async () => {
+    const { minutosPorDia, ajustesDia, ...antigas } = criarConfiguracoesPadrao('America/Manaus')
+    await db.configuracoes.add({ ...antigas, volume: 0.2 } as Configuracoes)
+    expect(await garantirConfiguracoesPadrao()).toBe(false)
+    expect(await obterConfiguracoes()).toEqual({
+      ...antigas,
+      volume: 0.2,
+      minutosPorDia,
+      ajustesDia,
+    })
+  })
+
+  it('grava as horas de estudo e os dias ajustados (RN99, RN100)', async () => {
+    await garantirConfiguracoesPadrao()
+    await definirMinutosPorDia([120, 120, 120, 120, 120, 240, 0])
+    await ajustarDia('2027-02-10', 0)
+    await ajustarDia('2027-02-08', 60)
+    expect(await obterConfiguracoes()).toMatchObject({
+      minutosPorDia: [120, 120, 120, 120, 120, 240, 0],
+      ajustesDia: [
+        { data: '2027-02-08', minutos: 60 },
+        { data: '2027-02-10', minutos: 0 },
+      ],
+    })
+    await ajustarDia('2027-02-10', null)
+    await definirMinutosPorDia(null)
+    expect(await obterConfiguracoes()).toMatchObject({
+      minutosPorDia: null,
+      ajustesDia: [{ data: '2027-02-08', minutos: 60 }],
+    })
+    await expect(definirMinutosPorDia([0, 0, 0, 0, 0, 0, 0])).rejects.toThrow('pelo menos um dia')
+    await expect(ajustarDia('2027-02-10', 1441)).rejects.toThrow('24 horas')
   })
 
   it('não sobrescreve configurações existentes', async () => {

@@ -92,6 +92,8 @@ function dados(parcial: Partial<DadosBackup> = {}, meta: number | null = 60): Da
       ritmoEstudo: 'equilibrado',
       intervalosRevisaoDias: [1, 7, 30],
       metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
       schemaVersion: 2,
     },
     ...parcial,
@@ -494,6 +496,22 @@ describe('tópicos, marcações e questões (RN98)', () => {
       base.map((t) => (t.id === id ? { ...t, idsEquivalentes: [T3], atualizadoEm: dia(3) } : t))
     const { dados: juntos } = juntar(dados({ topicos: ligado(T2) }), dados({ topicos: ligado(T1) }))
     expect(juntos.topicos.map((t) => t.idsEquivalentes)).toEqual([[T3], []])
+  })
+
+  it('as horas de estudo e os dias ajustados só vêm do outro quando faltam aqui', () => {
+    const outro = dados()
+    outro.configuracoes.minutosPorDia = [120, 0, 120, 0, 120, 0, 0]
+    outro.configuracoes.ajustesDia = [{ data: '2027-02-10', minutos: 0 }]
+    expect(juntar(dados(), outro).dados.configuracoes).toMatchObject({
+      minutosPorDia: [120, 0, 120, 0, 120, 0, 0],
+      ajustesDia: [{ data: '2027-02-10', minutos: 0 }],
+    })
+    const local = dados()
+    local.configuracoes.minutosPorDia = [60, 0, 0, 0, 0, 0, 0]
+    expect(juntar(local, outro).dados.configuracoes).toMatchObject({
+      minutosPorDia: [60, 0, 0, 0, 0, 0, 0],
+      ajustesDia: [],
+    })
   })
 
   it('a meta aceita para um mês acompanha a meta mensal', () => {

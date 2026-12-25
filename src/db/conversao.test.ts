@@ -25,7 +25,13 @@ async function linhasV1() {
     registros,
     configuracoes: [
       {
-        ...sem(configuracoes, ['ritmoEstudo', 'intervalosRevisaoDias', 'metaDoMes']),
+        ...sem(configuracoes, [
+          'ritmoEstudo',
+          'intervalosRevisaoDias',
+          'metaDoMes',
+          'minutosPorDia',
+          'ajustesDia',
+        ]),
         schemaVersion: 1,
       },
     ],

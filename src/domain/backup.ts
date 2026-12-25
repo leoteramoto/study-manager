@@ -15,6 +15,7 @@ import {
 } from './cadastro'
 import { chaveComparacao, gerarCodigo, normalizarNome, validarSigla } from './codigo'
 import { DURACAO_MAXIMA_MIN, DURACAO_MINIMA_MIN, DURACAO_MINIMA_REGISTRO_SEG } from './cronometro'
+import { esquemaAjustes, esquemaMinutosPorDia } from './disponibilidade'
 import { converterDadosV1 } from './migracao'
 import { dataValida } from './tempo'
 import { esquemaIntervalos, LIMITES_TOPICO, PRIORIDADES } from './topicos'
@@ -217,6 +218,9 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
         horas: esquemaMetaMensal,
       })
       .nullable(),
+    // Ausentes nos arquivos feitos pela versão de teste da Fase 10.
+    minutosPorDia: esquemaMinutosPorDia.nullable().default(null),
+    ajustesDia: esquemaAjustes.default([]),
     schemaVersion: z.number().int().min(1),
   })
 
