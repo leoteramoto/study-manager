@@ -189,6 +189,43 @@ describe('PaginaPrincipal', () => {
     expect(await findByTextNaTabela('Pausado')).toBeInTheDocument()
   })
 
+  it('o botão da linha inicia na hora, com os minutos do campo, e bloqueia os outros', async () => {
+    const { mat, dir } = await cenario()
+    await definirPlanejamento([mat.id, dir.id])
+    const usuario = userEvent.setup()
+    renderizarComCronometro(<PaginaPrincipal />)
+    const estudar = (codigo: string) =>
+      screen.getByRole('button', { name: `Estudar ${codigo} agora` })
+    await findByTextNaTabela('Direito-PF')
+    // Escolha esquecida no cronômetro: não interfere e é limpa.
+    await usuario.selectOptions(screen.getByLabelText('Matéria'), 'Matemática-PF')
+    const minutos = screen.getByLabelText('Minutos')
+    await usuario.clear(minutos)
+    expect(estudar('Direito-PF')).toBeDisabled()
+    await usuario.type(minutos, '45')
+    await usuario.click(estudar('Direito-PF'))
+
+    await findByTextNaTabela('Estudando')
+    expect(linhaDe('Direito-PF')).toHaveAttribute('aria-current', 'true')
+    expect(estudar('Direito-PF')).toBeDisabled()
+    expect(estudar('Matemática-PF')).toBeDisabled()
+    expect(await obterSessao()).toMatchObject({
+      materiaId: dir.id,
+      duracaoPlanejadaMin: 45,
+      estado: 'em_andamento',
+    })
+
+    await usuario.click(screen.getByRole('button', { name: 'Pausar' }))
+    await findByTextNaTabela('Pausado')
+    expect(estudar('Matemática-PF')).toBeDisabled()
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar sessão' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Descartar sessão' }))
+    await waitFor(() => {
+      expect(estudar('Matemática-PF')).toBeEnabled()
+    })
+    expect(screen.getByLabelText('Matéria')).toHaveDisplayValue('Escolha a matéria')
+  })
+
   it('troca a matéria no meio do estudo sem perder o tempo', async () => {
     const { mat, dir } = await cenario()
     await definirPlanejamento([mat.id, dir.id])

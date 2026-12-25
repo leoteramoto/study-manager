@@ -1,4 +1,4 @@
-import { XIcon } from 'lucide-react'
+import { PlayIcon, XIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { CodigoMateria } from '@/components/CodigoMateria'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,8 @@ interface Props {
   linha: Linha
   /** Estado da sessão, quando é desta matéria. */
   sessao: EstadoSessao | null
+  podeIniciar: boolean
+  onIniciar: (materiaId: string) => void
   onSalvarPeso: (materiaId: string, peso: number) => void
   onRemover: (materiaId: string) => void
 }
@@ -23,7 +25,14 @@ const ROTULO_SESSAO: Record<EstadoSessao, string> = {
   aguardando_confirmacao: 'A confirmar',
 }
 
-export function LinhaPlanejamento({ linha, sessao, onSalvarPeso, onRemover }: Props) {
+export function LinhaPlanejamento({
+  linha,
+  sessao,
+  podeIniciar,
+  onIniciar,
+  onSalvarPeso,
+  onRemover,
+}: Props) {
   return (
     <tr
       className={cn('border-b last:border-0', sessao && 'bg-accent text-accent-foreground')}
@@ -39,15 +48,30 @@ export function LinhaPlanejamento({ linha, sessao, onSalvarPeso, onRemover }: Pr
         <CampoDecimal
           rotulo={`Peso de ${linha.codigo}`}
           valor={linha.peso}
-          className="h-8 w-20"
+          className="h-8 w-14 px-2 text-center"
           onSalvar={(peso) => {
             onSalvarPeso(linha.materiaId, peso)
           }}
         />
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
-        <CodigoMateria codigo={linha.codigo} cor={linha.cor} />
-        {sessao && <Badge className="ml-2">{ROTULO_SESSAO[sessao]}</Badge>}
+        <div className="flex items-center">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="mr-1 text-primary"
+            aria-label={`Estudar ${linha.codigo} agora`}
+            title="Iniciar o cronômetro nesta matéria"
+            disabled={!podeIniciar}
+            onClick={() => {
+              onIniciar(linha.materiaId)
+            }}
+          >
+            <PlayIcon />
+          </Button>
+          <CodigoMateria codigo={linha.codigo} cor={linha.cor} />
+          {sessao && <Badge className="ml-2">{ROTULO_SESSAO[sessao]}</Badge>}
+        </div>
       </td>
       <td className="px-3 py-2">{linha.nome}</td>
       <td className="px-3 py-2 text-right tabular-nums">{formatarHoras(linha.estudadoSeg)}</td>

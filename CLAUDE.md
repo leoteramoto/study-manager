@@ -196,6 +196,7 @@ Pode fazer **sem perguntar**:
 - **Cronômetro sem matéria pré-selecionada:** o seletor começa em "Escolha a matéria" e o Iniciar fica desabilitado até a escolha. Ao iniciar, a escolha é limpa, e a sessão seguinte também começa vazia (decisão técnica, para o mesmo engano não acontecer na segunda sessão).
 - **Tabela do Planejamento:** tempo estudado em horas (`0h50`), como as outras colunas; a matéria da sessão ativa fica destacada ("Estudando", "Pausado", "A confirmar").
 - **Trocar a matéria da sessão (RN16 mudou):** em andamento ou pausada, `trocarMateria` muda só o `materiaId`; a sessão inteira é gravada na nova matéria, num registro só, com o objetivo dela. O evento não depende do relógio e não passa pela verificação de suspensão. Bloqueado na confirmação. Não muda o formato dos dados.
+- **Botão ▶ na lista:** inicia na hora com os minutos do campo do cronômetro (o texto do campo fica no `ProvedorCronometro`, para os dois usarem o mesmo valor). Bloqueado com qualquer sessão, inclusive pausada ou a confirmar, e com minutos inválidos. O nome acessível é "Estudar X agora".
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.
