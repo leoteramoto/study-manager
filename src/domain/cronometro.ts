@@ -58,6 +58,7 @@ export type EventoCronometro =
   | { tipo: 'recuperar' }
   | { tipo: 'encerrarRecuperada' }
   | { tipo: 'contarIntervalo' }
+  | { tipo: 'trocarMateria'; materiaId: string }
   | { tipo: 'descartar' }
 
 export type EfeitoCronometro = 'alertaFim' | 'pausaAutomatica'
@@ -265,6 +266,15 @@ export function transicionar(
 
   if (!atual) return nada(null)
   if (evento.tipo === 'descartar') return { sessao: null, efeitos: [], alterada: true }
+
+  if (evento.tipo === 'trocarMateria') {
+    // RN16: só a matéria muda. Não depende do relógio, por isso não passa pela
+    // verificação: o próximo tick cuida de suspensão e fim do tempo.
+    if (atual.estado === 'aguardando_confirmacao' || atual.materiaId === evento.materiaId) {
+      return nada(atual)
+    }
+    return { sessao: { ...atual, materiaId: evento.materiaId }, efeitos: [], alterada: true }
+  }
 
   if (evento.tipo === 'recuperar') {
     // RN20: a sessão estava em andamento sem nenhuma aba cuidando dela.

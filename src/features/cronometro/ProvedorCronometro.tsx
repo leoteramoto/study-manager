@@ -17,6 +17,7 @@ import {
   confirmarSessao,
   iniciarSessao,
   obterSessao,
+  trocarMateriaDaSessao,
   type EventoSessao,
 } from '@/db/sessaoRepositorio'
 import {
@@ -280,6 +281,7 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
           setAgora(new Date())
         })
       },
+      trocarMateria: (id) => executar(() => trocarMateriaDaSessao(id)),
       pausar: () => executarEvento({ tipo: 'pausar' }),
       continuar: () => executarEvento({ tipo: 'continuar' }),
       encerrar: () => executarEvento({ tipo: 'encerrar' }),

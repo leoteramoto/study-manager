@@ -14,8 +14,8 @@ import { FUSO_PADRAO } from '@/lib/fuso'
 
 export const ID_SESSAO = 'atual'
 
-/** Eventos aplicados a uma sessão existente (iniciar tem validações próprias). */
-export type EventoSessao = Exclude<EventoCronometro, { tipo: 'iniciar' }>
+/** Eventos aplicados a uma sessão existente (iniciar e trocarMateria têm validações próprias). */
+export type EventoSessao = Exclude<EventoCronometro, { tipo: 'iniciar' | 'trocarMateria' }>
 
 export async function obterSessao(banco: BancoStudyManager = db): Promise<SessaoAtiva | null> {
   return (await banco.sessaoAtiva.get(ID_SESSAO)) ?? null
@@ -40,6 +40,19 @@ export async function aplicarEvento(
   })
 }
 
+/** Falha se a matéria não puder ser estudada: ativa, de objetivo ativo e no planejamento. */
+async function exigirMateriaDoPlano(materiaId: string, banco: BancoStudyManager): Promise<void> {
+  const materia = await banco.materias.get(materiaId)
+  if (!materia) throw new ErroNegocio('Matéria não encontrada.')
+  const objetivo = await banco.objetivos.get(materia.objetivoId)
+  if (!materia.ativo || !objetivo?.ativo) {
+    throw new ErroNegocio(`A matéria ${materia.codigo} está arquivada.`)
+  }
+  if (!(await banco.planejamento.get(materiaId))) {
+    throw new ErroNegocio(`A matéria ${materia.codigo} não está no planejamento.`)
+  }
+}
+
 /**
  * Inicia uma sessão (RN15, RN16). Exige matéria ativa, de objetivo ativo e
  * presente no planejamento (RN04, RN13), e duração inteira de 1 a 480 minutos.
@@ -59,15 +72,7 @@ export async function iniciarSessao(
           'Já existe uma sessão do cronômetro. Encerre-a antes de iniciar outra.',
         )
       }
-      const materia = await db.materias.get(materiaId)
-      if (!materia) throw new ErroNegocio('Matéria não encontrada.')
-      const objetivo = await db.objetivos.get(materia.objetivoId)
-      if (!materia.ativo || !objetivo?.ativo) {
-        throw new ErroNegocio(`A matéria ${materia.codigo} está arquivada.`)
-      }
-      if (!(await db.planejamento.get(materiaId))) {
-        throw new ErroNegocio(`A matéria ${materia.codigo} não está no planejamento.`)
-      }
+      await exigirMateriaDoPlano(materiaId, db)
       const { sessao } = transicionar(
         null,
         { tipo: 'iniciar', materiaId, duracaoMin: duracao },
@@ -76,6 +81,29 @@ export async function iniciarSessao(
       if (!sessao) throw new ErroNegocio('Não foi possível iniciar a sessão.')
       await db.sessaoAtiva.put(sessao)
       return sessao
+    },
+  )
+}
+
+/**
+ * Troca a matéria da sessão em andamento ou pausada, sem mexer no tempo (RN16).
+ * A nova matéria passa pelas mesmas exigências do início.
+ */
+export async function trocarMateriaDaSessao(
+  materiaId: string,
+  agora: Date = new Date(),
+): Promise<void> {
+  await db.transaction(
+    'rw',
+    [db.sessaoAtiva, db.materias, db.objetivos, db.planejamento],
+    async () => {
+      const atual = await obterSessao()
+      if (!atual || atual.estado === 'aguardando_confirmacao') {
+        throw new ErroNegocio('Não há estudo em andamento para trocar a matéria.')
+      }
+      await exigirMateriaDoPlano(materiaId, db)
+      const { sessao, alterada } = transicionar(atual, { tipo: 'trocarMateria', materiaId }, agora)
+      if (alterada && sessao) await db.sessaoAtiva.put(sessao)
     },
   )
 }

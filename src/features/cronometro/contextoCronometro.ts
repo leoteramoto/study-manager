@@ -19,6 +19,8 @@ export interface ValorCronometro {
   erro: string | null
   limparErro: () => void
   iniciar: (materiaId: string, duracaoMin: number) => Promise<boolean>
+  /** Muda a matéria da sessão sem mexer no tempo (RN16). */
+  trocarMateria: (materiaId: string) => Promise<boolean>
   pausar: () => Promise<boolean>
   continuar: () => Promise<boolean>
   encerrar: () => Promise<boolean>
