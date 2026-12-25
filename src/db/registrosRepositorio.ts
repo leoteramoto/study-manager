@@ -1,8 +1,9 @@
 // Registros de estudo: consultas, lançamentos manuais, edição e exclusão lógica
 // (RN30, RN31). Os registros do cronômetro são gravados só pela confirmação da
 // sessão (sessaoRepositorio). Nenhuma operação daqui apaga um registro do banco.
+import Dexie from 'dexie'
 import { db } from './banco'
-import { ID_CONFIGURACOES } from './configuracoesRepositorio'
+import { hojeNoFuso } from './configuracoesRepositorio'
 import { ErroNegocio, validarOuFalhar } from './erros'
 import type { Registro } from './tipos'
 import {
@@ -15,8 +16,7 @@ import {
   podeExcluir,
   type DadosLancamento,
 } from '@/domain/lancamentos'
-import { anoDaData, dataNoFuso, intervaloDoAno } from '@/domain/tempo'
-import { FUSO_PADRAO } from '@/lib/fuso'
+import { anoDaData, intervaloDoAno } from '@/domain/tempo'
 
 /**
  * Registros cuja `data` está no intervalo (inclusivo), pelo índice `data`.
@@ -46,12 +46,6 @@ export async function listarAnosComRegistros(): Promise<number[]> {
     }),
   )
   return comRegistro.filter((ano): ano is number => ano !== null)
-}
-
-/** Data de hoje no fuso configurado, lida dentro da transação. */
-async function hojeNoFuso(agora: Date): Promise<string> {
-  const configuracoes = await db.configuracoes.get(ID_CONFIGURACOES)
-  return dataNoFuso(agora, configuracoes?.fusoHorario ?? FUSO_PADRAO)
 }
 
 /**
@@ -132,4 +126,34 @@ export async function excluirRegistro(id: string, agora: Date = new Date()): Pro
     if (!podeExcluir(registro)) throw new ErroNegocio('Este registro já foi excluído.')
     await db.registros.put(excluirLogicamente(registro, agora))
   })
+}
+
+/**
+ * Último dia de estudo de cada matéria, em todo o histórico (RN76), como chave
+ * crescente no tempo: a data e, no mesmo dia, o início (ou a criação). Usa o
+ * índice `[materiaId+data]`: não carrega o histórico.
+ */
+export async function buscarUltimosEstudos(
+  materiaIds: readonly string[],
+): Promise<Map<string, string>> {
+  const ultimos = await Promise.all(
+    materiaIds.map(async (materiaId): Promise<[string, string][]> => {
+      const doDia = (data: string) =>
+        db.registros
+          .where('[materiaId+data]')
+          .equals([materiaId, data])
+          .filter((r) => r.excluidoEm === null)
+          .toArray()
+      const ultimo = await db.registros
+        .where('[materiaId+data]')
+        .between([materiaId, Dexie.minKey], [materiaId, Dexie.maxKey])
+        .reverse()
+        .filter((r) => r.excluidoEm === null)
+        .first()
+      if (!ultimo) return []
+      const instantes = (await doDia(ultimo.data)).map((r) => r.inicio ?? r.criadoEm).sort()
+      return [[materiaId, `${ultimo.data}|${instantes.at(-1) ?? ''}`]]
+    }),
+  )
+  return new Map(ultimos.flat())
 }

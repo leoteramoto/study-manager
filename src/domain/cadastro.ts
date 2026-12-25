@@ -33,7 +33,7 @@ const esquemaSigla = z
 
 /** Desconto por erro, em acertos: de 0 a 1, com até 4 casas (RN62). */
 export const esquemaDesconto = z
-  .number()
+  .number('Informe um número de 0 a 1.')
   .min(0, 'O desconto deve ser de 0 a 1.')
   .max(1, 'O desconto deve ser de 0 a 1.')
   .refine((v) => Number(v.toFixed(4)) === v, 'O desconto aceita até 4 casas decimais.')

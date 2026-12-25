@@ -1,10 +1,12 @@
 import { z } from 'zod'
 import { db, SCHEMA_VERSION } from './banco'
 import { ErroNegocio, validarOuFalhar } from './erros'
-import type { Configuracoes } from './tipos'
+import type { Configuracoes, RitmoEstudo } from './tipos'
 import { esquemaMetaMensal } from '@/domain/calculos'
 import { INTERVALOS_PADRAO, RITMO_PADRAO } from '@/domain/migracao'
-import { canonizarFuso, detectarFusoNavegador } from '@/lib/fuso'
+import { dataNoFuso } from '@/domain/tempo'
+import { esquemaIntervalos } from '@/domain/topicos'
+import { canonizarFuso, detectarFusoNavegador, FUSO_PADRAO } from '@/lib/fuso'
 import { SOM_PADRAO, SONS } from '@/lib/sons'
 
 export const ID_CONFIGURACOES = 'app'
@@ -42,6 +44,23 @@ export async function garantirConfiguracoesPadrao(): Promise<boolean> {
 
 export async function obterConfiguracoes(): Promise<Configuracoes | undefined> {
   return db.configuracoes.get(ID_CONFIGURACOES)
+}
+
+/** Data de hoje no fuso configurado. Pode ser chamada dentro de uma transação. */
+export async function hojeNoFuso(agora: Date): Promise<string> {
+  const configuracoes = await db.configuracoes.get(ID_CONFIGURACOES)
+  return dataNoFuso(agora, configuracoes?.fusoHorario ?? FUSO_PADRAO)
+}
+
+/** Ritmo de estudo do app inteiro (RN77). */
+export async function definirRitmo(ritmo: RitmoEstudo): Promise<void> {
+  await db.configuracoes.update(ID_CONFIGURACOES, { ritmoEstudo: ritmo })
+}
+
+/** Intervalos das revisões, em dias (RN68). As próximas revisões são recalculadas na hora. */
+export async function definirIntervalos(dias: number[]): Promise<void> {
+  const intervalosRevisaoDias = validarOuFalhar(esquemaIntervalos, dias)
+  await db.configuracoes.update(ID_CONFIGURACOES, { intervalosRevisaoDias })
 }
 
 /**
