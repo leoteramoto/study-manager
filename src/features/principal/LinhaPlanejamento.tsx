@@ -1,6 +1,5 @@
 import { PlayIcon, XIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { CodigoMateria } from '@/components/CodigoMateria'
 import { Button } from '@/components/ui/button'
 import type { LinhaPlanejamento as Linha } from '@/domain/calculos'
 import { arredondarPercentual } from '@/domain/calculos'
@@ -25,6 +24,12 @@ const ROTULO_SESSAO: Record<EstadoSessao, string> = {
   aguardando_confirmacao: 'A confirmar',
 }
 
+// No bloco, o rótulo da coluna aparece acima do valor (`data-rotulo`); na tabela,
+// quem rotula é o cabeçalho.
+const CLASSE_CELULA =
+  'before:mb-1 before:block before:text-xs before:opacity-80 before:content-[attr(data-rotulo)] @3xl:px-3 @3xl:py-2 @3xl:before:hidden'
+const CLASSE_CELULA_NUMERO = `${CLASSE_CELULA} whitespace-nowrap tabular-nums @3xl:text-right`
+
 export function LinhaPlanejamento({
   linha,
   sessao,
@@ -35,31 +40,21 @@ export function LinhaPlanejamento({
 }: Props) {
   return (
     <tr
-      className={cn('border-b last:border-0', sessao && 'bg-accent text-accent-foreground')}
+      role="row"
+      className={cn(
+        // Espaço pequeno: cada matéria é um bloco. Espaço largo: linha da tabela.
+        'grid grid-cols-4 gap-x-2 gap-y-2 border-b px-2 py-3 last:border-0 @3xl:table-row',
+        sessao && 'bg-accent text-accent-foreground',
+      )}
       aria-current={sessao ? 'true' : undefined}
       data-atingida={linha.atingida || undefined}
     >
-      <td className="px-3 py-2 font-medium tabular-nums">
-        {linha.percentual === null
-          ? '—'
-          : `${arredondarPercentual(linha.percentual, linha.atingida)}%`}
-      </td>
-      <td className="px-3 py-2">
-        <CampoDecimal
-          rotulo={`Peso de ${linha.codigo}`}
-          valor={linha.peso}
-          className="h-8 w-14 px-2 text-center"
-          onSalvar={(peso) => {
-            onSalvarPeso(linha.materiaId, peso)
-          }}
-        />
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap">
-        <div className="flex items-center">
+      <td role="cell" className="col-span-3 row-start-1 @3xl:px-3 @3xl:py-2">
+        <div className="flex items-center gap-2">
           <Button
             variant="ghost"
             size="icon-sm"
-            className="mr-1 text-primary"
+            className="shrink-0 text-primary"
             aria-label={`Estudar ${linha.codigo} agora`}
             title="Iniciar o cronômetro nesta matéria"
             disabled={!podeIniciar}
@@ -69,26 +64,70 @@ export function LinhaPlanejamento({
           >
             <PlayIcon />
           </Button>
-          <CodigoMateria codigo={linha.codigo} cor={linha.cor} />
-          {sessao && <Badge className="ml-2">{ROTULO_SESSAO[sessao]}</Badge>}
+          <span
+            aria-hidden
+            className="size-3 shrink-0 rounded-full"
+            style={{ backgroundColor: linha.cor }}
+          />
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 wrap-break-word">
+              <span className="font-medium">{linha.nome}</span>{' '}
+              <span className="text-xs opacity-80">{linha.sigla}</span>
+            </span>
+            {sessao && <Badge>{ROTULO_SESSAO[sessao]}</Badge>}
+            {linha.atingida && <Badge variant="secondary">Meta atingida</Badge>}
+          </span>
         </div>
       </td>
-      <td className="px-3 py-2">{linha.nome}</td>
-      <td className="px-3 py-2 text-right tabular-nums">{formatarHoras(linha.estudadoSeg)}</td>
-      <td className="px-3 py-2 text-right tabular-nums">
+      <td role="cell" className="col-span-4 @3xl:min-w-36 @3xl:px-3 @3xl:py-2">
+        {linha.percentual === null ? (
+          '—'
+        ) : (
+          <div className="flex items-center gap-2">
+            <div
+              aria-hidden
+              className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-foreground/15"
+            >
+              <div
+                data-testid="barra-progresso"
+                className="h-full rounded-full"
+                style={{
+                  width: `${String(Math.min(100, linha.percentual))}%`,
+                  backgroundColor: linha.cor,
+                }}
+              />
+            </div>
+            <span className="min-w-10 text-right font-medium tabular-nums">
+              {arredondarPercentual(linha.percentual, linha.atingida)}%
+            </span>
+          </div>
+        )}
+      </td>
+      <td role="cell" data-rotulo="Peso" className={CLASSE_CELULA}>
+        <CampoDecimal
+          rotulo={`Peso de ${linha.codigo}`}
+          valor={linha.peso}
+          className="h-8 w-14 px-2 text-center"
+          onSalvar={(peso) => {
+            onSalvarPeso(linha.materiaId, peso)
+          }}
+        />
+      </td>
+      <td role="cell" data-rotulo="Estudado" className={CLASSE_CELULA_NUMERO}>
+        {formatarHoras(linha.estudadoSeg)}
+      </td>
+      <td role="cell" data-rotulo="Meta" className={CLASSE_CELULA_NUMERO}>
         {linha.metaSeg === null ? '—' : formatarHoras(linha.metaSeg)}
       </td>
-      <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
+      <td role="cell" data-rotulo="Restante" className={CLASSE_CELULA_NUMERO}>
         {linha.metaSeg === null
           ? '—'
           : formatarTempoRestante(linha.metaSeg, linha.estudadoSeg, linha.atingida)}
-        {linha.atingida && (
-          <Badge variant="secondary" className="ml-2">
-            Meta atingida
-          </Badge>
-        )}
       </td>
-      <td className="px-3 py-2 text-right">
+      <td
+        role="cell"
+        className="col-start-4 row-start-1 justify-self-end @3xl:px-3 @3xl:py-2 @3xl:text-right"
+      >
         <Button
           variant="ghost"
           size="icon-sm"

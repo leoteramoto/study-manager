@@ -92,8 +92,8 @@ test('popup negado no Confirmar: a sessão é gravada, fica pendente e "Reconect
   await expect(dialogo).toBeHidden()
   await expect(page.getByRole('alert')).toHaveCount(0)
   // A sessão foi gravada normalmente: 1 min na tabela da Principal.
-  const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática-PF' })
-  await expect(linha.getByRole('cell').nth(4)).toHaveText('0h01')
+  const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
+  await expect(linha.getByRole('cell').nth(3)).toHaveText('0h01')
 
   await page.clock.runFor(5000)
   const reconectar = page.getByRole('button', { name: 'Reconectar Google Drive' })
@@ -250,9 +250,9 @@ test('dois aparelhos: juntar nos dois deixa os mesmos estudos, sem duplicar', as
   }
   const conferirTotal = async (pagina: Page) => {
     await pagina.getByRole('link', { name: 'Principal' }).first().click()
-    const linhas = pagina.getByRole('table').getByRole('row').filter({ hasText: 'Matemática-PF' })
+    const linhas = pagina.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
     await expect(linhas).toHaveCount(1)
-    await expect(linhas.getByRole('cell').nth(4)).toHaveText('1h30') // 45 + 45 min
+    await expect(linhas.getByRole('cell').nth(3)).toHaveText('1h30') // 45 + 45 min
     await pagina.goto('./#/configuracoes')
   }
 

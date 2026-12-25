@@ -19,8 +19,12 @@ async function criarMateria(page: Page, objetivo: string, nome: string) {
 }
 
 function metaDaMateria(page: Page, codigo: string) {
-  // Colunas: % | Peso | Código | Matéria | Tempo (min) | Meta | Restante | Ações
-  return page.getByRole('row').filter({ hasText: codigo }).getByRole('cell').nth(5)
+  // Colunas: Matéria | % | Peso | Tempo | Meta | Restante | Ações
+  return page
+    .getByRole('row')
+    .filter({ hasText: codigo.replace('-', ' ') })
+    .getByRole('cell')
+    .nth(4)
 }
 
 test('RF03: planejamento com pesos e meta mensal recalculando sem recarregar', async ({ page }) => {

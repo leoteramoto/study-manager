@@ -77,9 +77,9 @@ test('fluxo completo: iniciar, fim do tempo, confirmar e ver na Principal', asyn
   await dialogo.getByRole('button', { name: 'Confirmar' }).click()
   await expect(dialogo).toBeHidden()
 
-  // Colunas: % | Peso | Código | Matéria | Tempo | Meta | Restante | Ações
-  const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática-PF' })
-  await expect(linha.getByRole('cell').nth(4)).toHaveText('0h02')
+  // Colunas: Matéria | % | Peso | Tempo | Meta | Restante | Ações
+  const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
+  await expect(linha.getByRole('cell').nth(3)).toHaveText('0h02')
   await expect(page.getByRole('button', { name: 'Iniciar' })).toBeVisible()
 
   // Fecha o fluxo da Fase 6: o registro confirmado aparece nas Estatísticas.
@@ -110,8 +110,8 @@ test('fechar e reabrir a aba mostra a sessão interrompida', async ({ page }) =>
   await expect(confirmacao.getByText('Recuperado')).toBeVisible()
   await confirmacao.getByRole('button', { name: 'Confirmar' }).click()
   await expect(confirmacao).toBeHidden()
-  const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática-PF' })
-  await expect(linha.getByRole('cell').nth(4)).toHaveText('0h01')
+  const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
+  await expect(linha.getByRole('cell').nth(3)).toHaveText('0h01')
 })
 
 test('o botão da lista inicia na hora e fica bloqueado durante a sessão', async ({ page }) => {
@@ -162,9 +162,9 @@ test('trocar a matéria no meio do estudo grava tudo na nova matéria', async ({
   await dialogo.getByRole('button', { name: 'Confirmar' }).click()
   await expect(dialogo).toBeHidden()
   const estudado = (codigo: string) =>
-    page.getByRole('table').getByRole('row').filter({ hasText: codigo }).getByRole('cell').nth(4)
-  await expect(estudado('Direito-PF')).toHaveText('0h02')
-  await expect(estudado('Matemática-PF')).toHaveText('0h00')
+    page.getByRole('table').getByRole('row').filter({ hasText: codigo }).getByRole('cell').nth(3)
+  await expect(estudado('Direito PF')).toHaveText('0h02')
+  await expect(estudado('Matemática PF')).toHaveText('0h00')
 })
 
 test('salto de 5 min pausa no último heartbeat e permite contar o intervalo', async ({ page }) => {

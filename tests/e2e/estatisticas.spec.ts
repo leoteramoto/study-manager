@@ -30,8 +30,8 @@ async function irPara(page: Page, tela: 'Principal' | 'Estatísticas') {
 }
 
 function estudadoNaTabela(page: Page) {
-  // Colunas: % | Peso | Código | Matéria | Tempo | Meta | Restante | Ações
-  return page.getByRole('row').filter({ hasText: 'Matemática-PF' }).getByRole('cell').nth(4)
+  // Colunas: Matéria | % | Peso | Tempo | Meta | Restante | Ações
+  return page.getByRole('row').filter({ hasText: 'Matemática PF' }).getByRole('cell').nth(3)
 }
 
 function totalDoMes(page: Page) {
