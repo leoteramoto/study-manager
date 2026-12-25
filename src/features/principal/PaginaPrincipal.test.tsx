@@ -231,7 +231,8 @@ describe('PaginaPrincipal', () => {
     await waitFor(() => {
       expect(estudar('Matemática-PF')).toBeEnabled()
     })
-    expect(screen.getByLabelText('Matéria')).toHaveDisplayValue('Escolha a matéria')
+    // Fica a última matéria estudada, inclusive a iniciada pela lista.
+    expect(screen.getByLabelText('Matéria')).not.toHaveDisplayValue('Escolha a matéria')
   })
 
   it('troca a matéria no meio do estudo sem perder o tempo', async () => {

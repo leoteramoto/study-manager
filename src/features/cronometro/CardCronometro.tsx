@@ -36,6 +36,8 @@ export function CardCronometro({ materias }: Props) {
     minutosTexto,
     definirMinutosTexto,
     minutos,
+    materiaEscolhida,
+    escolherMateria,
     iniciar,
     pausar,
     continuar,
@@ -44,7 +46,6 @@ export function CardCronometro({ materias }: Props) {
   } = useCronometro()
   const idMateria = useId()
   const idMinutos = useId()
-  const [escolhida, setEscolhida] = useState('')
   const [confirmandoDescarte, setConfirmandoDescarte] = useState(false)
 
   /** `inicioEm` da sessão cujo diálogo de troca está aberto: some com o fim dela. */
@@ -53,7 +54,7 @@ export function CardCronometro({ materias }: Props) {
   const emSessao = Boolean(sessao)
   const outrasMaterias = materias.filter((m) => m.materiaId !== sessao?.materiaId)
   // Nunca escolhe uma matéria sozinho: sem escolha válida, fica vazio e o Iniciar, desabilitado.
-  const materiaId = materias.some((m) => m.materiaId === escolhida) ? escolhida : ''
+  const materiaId = materias.some((m) => m.materiaId === materiaEscolhida) ? materiaEscolhida : ''
   const corSelecionada = emSessao
     ? materia?.cor
     : materias.find((m) => m.materiaId === materiaId)?.cor
@@ -61,10 +62,6 @@ export function CardCronometro({ materias }: Props) {
   const duracaoMs = (sessao?.duracaoPlanejadaMin ?? 0) * 60_000
   const percentual = sessao ? Math.min(100, (tempoMs / duracaoMs) * 100) : 0
   const tempoExibido = sessao ? tempoMs : 0
-
-  // Com uma sessão (iniciada aqui ou pela lista), limpa a escolha: a próxima
-  // sessão também começa sem matéria.
-  if (emSessao && escolhida) setEscolhida('')
 
   return (
     <Card className="mb-6">
@@ -96,7 +93,7 @@ export function CardCronometro({ materias }: Props) {
                 value={emSessao ? (sessao?.materiaId ?? '') : materiaId}
                 disabled={emSessao || planoVazio}
                 onChange={(evento) => {
-                  setEscolhida(evento.target.value)
+                  escolherMateria(evento.target.value)
                 }}
               >
                 <option value="">Escolha a matéria</option>

@@ -141,6 +141,8 @@ async function iniciarPeloCard(minutos?: number) {
   return usuario
 }
 
+type Usuario = ReturnType<typeof userEvent.setup>
+
 /** Sessão em andamento gravada direto no banco, como se outra aba a tivesse criado. */
 async function sessaoNoBanco(heartbeatAtras: number) {
   await iniciarSessao(materia.id, 60, new Date(T0.getTime() - 10 * MIN))
@@ -170,14 +172,21 @@ describe('CardCronometro', () => {
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled()
   })
 
-  it('mostra a matéria durante a sessão e volta a ficar sem escolha no fim', async () => {
-    renderizarCard()
+  it('mostra a matéria durante a sessão e a mantém escolhida no fim, até recarregar', async () => {
+    const { unmount } = renderizarCard()
     const usuario = await iniciarPeloCard()
     expect(screen.getByLabelText('Matéria')).toHaveDisplayValue(materia.codigo)
     await usuario.click(screen.getByRole('button', { name: 'Cancelar sessão' }))
     await usuario.click(await screen.findByRole('button', { name: 'Descartar sessão' }))
-    expect(await screen.findByRole('button', { name: 'Iniciar' })).toBeDisabled()
-    expect(screen.getByLabelText('Matéria')).toHaveDisplayValue('Escolha a matéria')
+    expect(await screen.findByRole('button', { name: 'Iniciar' })).toBeEnabled()
+    expect(screen.getByLabelText('Matéria')).toHaveDisplayValue(materia.codigo)
+    // Página recarregada: começa sem matéria.
+    await waitFor(async () => {
+      expect(await obterSessao()).toBeNull()
+    })
+    unmount()
+    renderizarCard()
+    expect(await screen.findByLabelText('Matéria')).toHaveDisplayValue('Escolha a matéria')
   })
 
   it('valida os minutos e lembra o último valor usado', async () => {
@@ -238,13 +247,13 @@ describe('CardCronometro', () => {
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeInTheDocument()
   })
 
-  it('Cancelar na confirmação pede 2ª confirmação e não grava nada', async () => {
+  it('Descartar na confirmação pede 2ª confirmação e não grava nada', async () => {
     renderizarCard()
     const usuario = await iniciarPeloCard()
     await passar(2 * MIN)
     await usuario.click(screen.getByRole('button', { name: 'Encerrar' }))
     const dialogo = await screen.findByRole('alertdialog', { name: 'Revisar sessão' })
-    await usuario.click(within(dialogo).getByRole('button', { name: 'Cancelar' }))
+    await usuario.click(within(dialogo).getByRole('button', { name: 'Descartar' }))
     await usuario.click(await screen.findByRole('button', { name: 'Descartar sessão' }))
     await waitFor(() => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
@@ -253,17 +262,90 @@ describe('CardCronometro', () => {
     expect(await obterSessao()).toBeNull()
   })
 
-  it('Esc não fecha a confirmação', async () => {
+  it.each([
+    ['Cancelar', (u: Usuario) => u.click(screen.getByRole('button', { name: 'Cancelar' }))],
+    ['x', (u: Usuario) => u.click(screen.getByRole('button', { name: 'Voltar ao estudo' }))],
+    ['Esc', (u: Usuario) => u.keyboard('{Escape}')],
+  ])('%s na confirmação volta ao estudo, contando o tempo da revisão', async (_nome, voltar) => {
     renderizarCard()
     const usuario = await iniciarPeloCard()
     await passar(2 * MIN)
     await usuario.click(screen.getByRole('button', { name: 'Encerrar' }))
     await screen.findByRole('alertdialog', { name: 'Revisar sessão' })
-    await usuario.keyboard('{Escape}')
-    expect(screen.getByRole('alertdialog', { name: 'Revisar sessão' })).toBeInTheDocument()
+    await waitFor(async () => {
+      expect((await obterSessao())?.estado).toBe('aguardando_confirmacao')
+    })
+    // Um minuto lendo a janela, com o app aberto: não é suspensão.
+    await passar(MIN, 20 * SEG, false)
+    await voltar(usuario)
+    await screen.findByRole('button', { name: 'Pausar' })
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(tempoNaTela()).toBe('03:00')
+    await waitFor(async () => {
+      expect(await obterSessao()).toMatchObject({ estado: 'em_andamento', tipoEncerramento: null })
+    })
+    expect(await db.registros.count()).toBe(0)
   })
 
-  it('com menos de 60 s só oferece Descartar', async () => {
+  it('voltar da confirmação com o estudo pausado continua pausado, sem contar nada', async () => {
+    renderizarCard()
+    const usuario = await iniciarPeloCard()
+    await passar(2 * MIN)
+    await usuario.click(screen.getByRole('button', { name: 'Pausar' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Encerrar' }))
+    await screen.findByRole('alertdialog', { name: 'Revisar sessão' })
+    await passar(MIN, 20 * SEG, false)
+    await usuario.keyboard('{Escape}')
+    await screen.findByRole('button', { name: 'Continuar' })
+    expect(tempoNaTela()).toBe('02:00')
+  })
+
+  it('com o tempo concluído, Esc não fecha e não há Cancelar', async () => {
+    renderizarCard()
+    const usuario = await iniciarPeloCard(1)
+    await passar(65 * SEG, 5 * SEG)
+    const dialogo = await screen.findByRole('alertdialog', { name: 'Tempo concluído!' })
+    await usuario.keyboard('{Escape}')
+    expect(dialogo).toBeInTheDocument()
+    expect(within(dialogo).queryByRole('button', { name: 'Cancelar' })).not.toBeInTheDocument()
+    expect(
+      within(dialogo).queryByRole('button', { name: 'Voltar ao estudo' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('iniciar e pausar aparecem na hora, mesmo com o banco ocupado', async () => {
+    renderizarCard()
+    const usuario = userEvent.setup()
+    await usuario.selectOptions(screen.getByLabelText('Matéria'), materia.codigo)
+    // Outra transação segura a tabela da sessão, como num navegador lento.
+    let soltar = false
+    const presa = db.transaction('rw', db.sessaoAtiva, async () => {
+      while (!soltar) await db.sessaoAtiva.get('atual')
+    })
+    await usuario.click(screen.getByRole('button', { name: 'Iniciar' }))
+    expect(screen.getByRole('button', { name: 'Pausar' })).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Pausar' }))
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeInTheDocument()
+    soltar = true
+    await presa
+    await waitFor(async () => {
+      expect((await obterSessao())?.estado).toBe('pausado')
+    })
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeInTheDocument()
+  })
+
+  it('se a gravação falhar, a tela volta ao que está no banco e mostra o erro', async () => {
+    renderizarCard()
+    const usuario = userEvent.setup()
+    await usuario.selectOptions(screen.getByLabelText('Matéria'), materia.codigo)
+    await db.planejamento.delete(materia.id)
+    await usuario.click(screen.getByRole('button', { name: 'Iniciar' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('não está no planejamento')
+    expect(screen.getByRole('button', { name: 'Iniciar' })).toBeInTheDocument()
+    expect(await obterSessao()).toBeNull()
+  })
+
+  it('com menos de 60 s não oferece Confirmar', async () => {
     renderizarCard()
     const usuario = await iniciarPeloCard()
     await passar(30 * SEG)

@@ -25,9 +25,11 @@ import {
   esquemaDuracaoMin,
   INTERVALO_HEARTBEAT_MS,
   INTERVALO_TICK_MS,
+  LIMITE_SUSPENSAO_MS,
   tempoContadoMs,
   transicionar,
   type ResultadoTransicao,
+  type Sessao,
 } from '@/domain/cronometro'
 import { useComBackup } from '@/features/nuvem/useComBackup'
 import { FUSO_PADRAO } from '@/lib/fuso'
@@ -40,6 +42,7 @@ import { destravarAudio, notificar, tocarSom } from './motor/alertas'
 import { criarFonteTicks, type FonteTicks } from './motor/fonteTicks'
 import { liderancaPadrao, type Lideranca } from './motor/lideranca'
 import { atalhoEspacoPermitido } from './motor/teclado'
+import { useSessaoImediata } from './useSessaoImediata'
 
 interface Props {
   children: ReactNode
@@ -63,7 +66,7 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
   const gestor = lideranca ?? liderancaPadrao()
   const papel = useSyncExternalStore(gestor.assinar, gestor.obter)
 
-  const sessao = useLiveQuery(obterSessao)
+  const { sessao, executarAcao, receberDoMotor } = useSessaoImediata()
   const configuracoes = useLiveQuery(obterConfiguracoes)
   const materiaId = sessao?.materiaId
   const materia = useLiveQuery(
@@ -82,6 +85,10 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
   const [causaPausa, setCausaPausa] = useState<CausaPausa | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [minutosTexto, setMinutosTexto] = useState(() => String(lerUltimaDuracao()))
+  const [materiaEscolhida, setMateriaEscolhida] = useState('')
+  // A matéria em estudo (iniciada no card ou na lista, ou trocada no meio) fica
+  // escolhida para a próxima sessão. Só em memória: recarregar a página limpa.
+  if (materiaId && materiaEscolhida !== materiaId) setMateriaEscolhida(materiaId)
   /** A aba já decidiu o que fazer ao virar líder (abertura × sucessão). */
   const [pronta, setPronta] = useState(false)
 
@@ -95,6 +102,10 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
   const ocupadoRef = useRef(false)
   const retomouRef = useRef(false)
   const assumidoRef = useRef(false)
+  /** Sessão como estava antes de Encerrar, para voltar a ela (RN21). */
+  const antesDeEncerrarRef = useRef<Sessao | null>(null)
+  /** Último instante, sem falha maior que o limite de suspensão, em que o app rodava. */
+  const vistoRef = useRef(0)
   useEffect(() => {
     sessaoRef.current = sessao
     configuracoesRef.current = configuracoes
@@ -137,16 +148,19 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
       ocupadoRef.current = true
       try {
         // O heartbeat passa antes pela mesma verificação do tick.
-        processarEfeitos(
-          await aplicarEvento({ tipo: precisaHeartbeat ? 'heartbeat' : 'tick' }, instante),
+        const resultado = await aplicarEvento(
+          { tipo: precisaHeartbeat ? 'heartbeat' : 'tick' },
+          instante,
         )
+        receberDoMotor(resultado.sessao)
+        processarEfeitos(resultado)
       } catch (e) {
         if (import.meta.env.DEV) console.error('Falha ao atualizar a sessão', e)
       } finally {
         ocupadoRef.current = false
       }
     },
-    [processarEfeitos],
+    [processarEfeitos, receberDoMotor],
   )
 
   // Ticks: todas as abas atualizam a tela; só a líder verifica e grava.
@@ -155,6 +169,10 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
       fonte.iniciar(() => {
         const instante = new Date()
         setAgora(instante)
+        // Depois de uma falha longa, para de avançar: o computador dormiu.
+        if (instante.getTime() - vistoRef.current <= LIMITE_SUSPENSAO_MS) {
+          vistoRef.current = instante.getTime()
+        }
         void verificar(instante)
       }, INTERVALO_TICK_MS),
     [fonte, verificar],
@@ -170,7 +188,9 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
         const encontrada = await obterSessao()
         const decisao = decidirAoAssumir(modo, encontrada)
         if (decisao.evento?.tipo === 'recuperar') {
-          processarEfeitos(await aplicarEvento(decisao.evento))
+          const resultado = await aplicarEvento(decisao.evento)
+          receberDoMotor(resultado.sessao)
+          processarEfeitos(resultado)
         }
         if (decisao.abrirRecuperacao) {
           if (abaFoiDescartada()) setCausaPausa('descarte')
@@ -182,7 +202,7 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
         setPronta(true)
       }
     })()
-  }, [papel, processarEfeitos])
+  }, [papel, processarEfeitos, receberDoMotor])
 
   // Aba visível de novo ou descongelada pelo navegador: verifica na hora (RN19).
   useEffect(() => {
@@ -220,14 +240,28 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
     async (evento: EventoSessao): Promise<boolean> => {
       setErro(null)
       try {
-        processarEfeitos(await aplicarEvento(evento))
+        const instante = new Date()
+        const atual = sessaoRef.current ?? null
+        if (evento.tipo === 'encerrar' || evento.tipo === 'encerrarRecuperada') {
+          antesDeEncerrarRef.current = atual
+          vistoRef.current = instante.getTime()
+        }
+        const previsto = transicionar(atual, evento, instante)
+        setAgora(instante)
+        processarEfeitos(
+          await executarAcao(
+            previsto.alterada ? previsto.sessao : undefined,
+            () => aplicarEvento(evento, instante),
+            (resultado) => resultado.sessao,
+          ),
+        )
         return true
       } catch (e) {
         setErro(mensagemDeErro(e))
         return false
       }
     },
-    [processarEfeitos],
+    [processarEfeitos, executarAcao],
   )
 
   // RN26: Espaço pausa e continua, fora de campos e diálogos.
@@ -276,20 +310,43 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
       },
       minutosTexto,
       definirMinutosTexto: setMinutosTexto,
+      materiaEscolhida,
+      escolherMateria: setMateriaEscolhida,
       minutos: esquemaDuracaoMin.safeParse(Number(minutosTexto)).data ?? null,
       iniciar: (id, duracaoMin) => {
         // Ainda dentro do clique: libera o autoplay do alerta de fim.
         destravarAudio(configuracoes?.somId ?? SOM_PADRAO)
         return executar(async () => {
-          await iniciarSessao(id, duracaoMin)
+          const instante = new Date()
+          const prevista = sessaoRef.current
+            ? undefined
+            : transicionar(null, { tipo: 'iniciar', materiaId: id, duracaoMin }, instante).sessao
+          setAgora(instante)
           gravarUltimaDuracao(duracaoMin)
-          setAgora(new Date())
+          await executarAcao(
+            prevista,
+            () => iniciarSessao(id, duracaoMin, instante),
+            (gravada) => gravada,
+          )
         })
       },
-      trocarMateria: (id) => executar(() => trocarMateriaDaSessao(id)),
+      trocarMateria: (id) =>
+        executar(() =>
+          executarAcao(
+            undefined,
+            () => trocarMateriaDaSessao(id),
+            (gravada) => gravada,
+          ),
+        ),
       pausar: () => executarEvento({ tipo: 'pausar' }),
       continuar: () => executarEvento({ tipo: 'continuar' }),
       encerrar: () => executarEvento({ tipo: 'encerrar' }),
+      voltarDoEncerramento: () =>
+        executarEvento({
+          tipo: 'voltarDoEncerramento',
+          anterior: antesDeEncerrarRef.current,
+          vistoEm: new Date(vistoRef.current).toISOString(),
+        }),
       descartar: () => executarEvento({ tipo: 'descartar' }),
       contarIntervalo: () => executarEvento({ tipo: 'contarIntervalo' }),
       encerrarRecuperada: () => executarEvento({ tipo: 'encerrarRecuperada' }),
@@ -297,7 +354,13 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
         // Síncrono no clique: o pedido de token ao Google sai antes de qualquer
         // await (RN41). A confirmação nunca espera o Google (RN42).
         const confirmacao = comBackup(() => confirmarSessao())
-        return executar(() => confirmacao)
+        return executar(() =>
+          executarAcao(
+            undefined,
+            () => confirmacao,
+            () => null,
+          ),
+        )
       },
     }
   }, [
@@ -308,8 +371,10 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
     causaPausa,
     erro,
     minutosTexto,
+    materiaEscolhida,
     configuracoes,
     executarEvento,
+    executarAcao,
     comBackup,
   ])
 

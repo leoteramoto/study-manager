@@ -205,6 +205,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 ### Timer
 - **RN15:** the timer has the states **Ready → Running ⇄ Paused → Awaiting confirmation → Finished or Cancelled → Ready**. Details:
   - Starting requires a subject from the plan and an integer duration of 1 to 480 minutes.
+  - No subject is preselected when the app opens. After a session, its subject stays selected until the page is reloaded.
   - Running and Paused allow "Encerrar" (end early: goes to confirmation with type `antecipado`) and "Cancelar sessão" (discards, after confirming).
   - When the planned time ends, the session goes to Awaiting confirmation with type `concluido`, and the effective time is capped at the planned time.
 - **RN16:** only one session can exist at a time. While the session is Running or Paused, "Trocar matéria" moves the whole session to another subject of the plan (same requirements as starting). Time, start and planned duration do not change, and a single record is saved, under the new subject. The subject cannot be changed in Awaiting confirmation.
@@ -222,8 +223,9 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
   - If the session was Awaiting confirmation, reopen the confirmation screen.
 - **RN21 (confirmation):** no record is saved without clicking **Confirmar**.
   - The summary shows: subject, code, goal, date, start time, end time, time studied, planned time and end type.
-  - Buttons: **Confirmar** (saves the record and moves to Finished) and **Cancelar** (asks a second confirmation, discards and moves to Cancelled).
-  - If the effective time is under 60 s, it says the session cannot be recorded and offers only Descartar.
+  - Buttons: **Confirmar** (saves the record and moves to Finished) and **Descartar** (asks a second confirmation, discards and moves to Cancelled).
+  - After "Encerrar" (types `antecipado` and `recuperado`), **Cancelar**, the "x" and Esc go back to the session as it was before the click. If it was Running, the review time also counts (RN15, RN17 and RN19 still apply); if it was Paused, it stays Paused. When the previous state is unknown (page reloaded, another tab), it goes back Paused. With type `concluido` there is no going back.
+  - If the effective time is under 60 s, it says the session cannot be recorded and does not offer Confirmar; Descartar needs no second confirmation.
   - After Finished or Cancelled, `sessaoAtiva` is deleted and the timer returns to Ready.
 - **RN22:** the record's date is the date of `inicioEm` in the configured time zone. A session that crosses midnight counts entirely for the start day.
 - **RN23:** while a session is Running, Paused or Awaiting confirmation, the `beforeunload` event asks for exit confirmation.

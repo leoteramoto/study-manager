@@ -123,7 +123,7 @@ Pode fazer **sem perguntar**:
 - **Permissão de notificação (RN39) adiantada** para a Fase 4, numa seção de Configurações.
 - **Minutos:** valor inicial é o último usado, no localStorage (`study-manager:ultimaDuracaoMin`, preferência de tela, fora do banco e do backup); na primeira vez, 60.
 - **Espaço (RN26) global**, exceto com foco em campo de texto, select, checkbox, botão ou com diálogo aberto.
-- **Modal de confirmação global e não fechável:** abre sozinho em qualquer tela; só sai por Confirmar ou Cancelar. Com menos de 60 s, "Descartar" não pede 2ª confirmação.
+- **Modal de confirmação global e não fechável:** abre sozinho em qualquer tela; só sai por Confirmar ou Descartar (depois de Encerrar, também dá para voltar ao estudo; veja os ajustes depois da Fase 9). Com menos de 60 s, "Descartar" não pede 2ª confirmação.
 - **PWA com `registerType: 'prompt'`:** aviso "Nova versão disponível" no cabeçalho; "Atualizar" fica desabilitado enquanto houver sessão.
 - Se, ao fechar o trecho por suspensão/recuperação, o tempo já alcançou o planejado, a sessão vai para a confirmação como `concluido`. A `data` do registro usa o fuso configurado na confirmação, aplicado a `inicioEm`. A sessão continua se a matéria sair do planejamento no meio dela.
 
@@ -193,11 +193,13 @@ Pode fazer **sem perguntar**:
 - **Banco da nuvem continua na v1:** os campos `aparelhoId` e `nomeAparelho` não são indexados, e `obterEstadoNuvem` completa as linhas antigas.
 
 ## Ajustes depois da Fase 9 (pedidos pelo usuário)
-- **Cronômetro sem matéria pré-selecionada:** o seletor começa em "Escolha a matéria" e o Iniciar fica desabilitado até a escolha. Ao iniciar, a escolha é limpa, e a sessão seguinte também começa vazia (decisão técnica, para o mesmo engano não acontecer na segunda sessão).
+- **Cronômetro sem matéria pré-selecionada:** o seletor começa em "Escolha a matéria" e o Iniciar fica desabilitado até a escolha. Depois de um estudo, a matéria estudada (iniciada no card ou na lista, ou trocada no meio) continua escolhida até a página ser recarregada; fica só em memória, no `ProvedorCronometro`.
 - **Tabela do Planejamento:** tempo estudado em horas (`0h50`), como as outras colunas; a matéria da sessão ativa fica destacada ("Estudando", "Pausado", "A confirmar").
 - **Trocar a matéria da sessão (RN16 mudou):** em andamento ou pausada, `trocarMateria` muda só o `materiaId`; a sessão inteira é gravada na nova matéria, num registro só, com o objetivo dela. O evento não depende do relógio e não passa pela verificação de suspensão. Bloqueado na confirmação. Não muda o formato dos dados.
 - **Botão ▶ na lista:** inicia na hora com os minutos do campo do cronômetro (o texto do campo fica no `ProvedorCronometro`, para os dois usarem o mesmo valor). Bloqueado com qualquer sessão, inclusive pausada ou a confirmar, e com minutos inválidos. O nome acessível é "Estudar X agora".
 - **Visual da lista do Planejamento:** a matéria vem primeiro (▶, cor, nome e a sigla do objetivo em tamanho menor), sem a coluna Código; a % tem uma barra na cor da matéria, limitada a 100%; "Meta atingida" fica ao lado do nome. O layout depende da largura do card (`@container`, 48rem): abaixo disso, cada matéria vira um bloco; os `role` explícitos mantêm a semântica de tabela.
+- **Voltar do Encerrar:** Cancelar, "x" e Esc na revisão (`voltarDoEncerramento`) devolvem a sessão como estava. Se corria, o tempo da revisão conta (se o computador dormiu nela, vale a RN19). A sessão anterior fica só em memória e é conferida contra a gravada; sem ela (página recarregada, outra aba), volta pausada. Nenhum campo novo no banco. Com o tempo concluído não há volta.
+- **Tela na hora do clique:** `useSessaoImediata` mostra o resultado da ação antes de o banco terminar de gravar e volta ao banco se falhar. Motivo: no Samsung Internet (Galaxy S21) iniciar e pausar demoraram ~50 s para aparecer; a causa não foi reproduzida.
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.

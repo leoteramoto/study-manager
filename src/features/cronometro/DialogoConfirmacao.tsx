@@ -1,7 +1,9 @@
+import { XIcon } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { AvisoErro } from '@/components/AvisoErro'
 import {
   AlertDialog,
+  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -15,12 +17,22 @@ import { ConfirmarDescarte } from './ConfirmarDescarte'
 import { useCronometro } from './useCronometro'
 
 /**
- * Confirmação da sessão (RN21). Abre sozinha em qualquer tela e só sai por
- * Confirmar ou Cancelar: Esc e clique fora não a fecham.
+ * Confirmação da sessão (RN21), aberta em qualquer tela. Depois de Encerrar,
+ * "Cancelar", o "x" e Esc voltam ao estudo como estava. Com o tempo concluído
+ * não há a que voltar: só sai por Confirmar ou Descartar. Clique fora não fecha.
  */
 export function DialogoConfirmacao() {
-  const { sessao, materia, objetivo, fuso, erro, limparErro, confirmar, descartar } =
-    useCronometro()
+  const {
+    sessao,
+    materia,
+    objetivo,
+    fuso,
+    erro,
+    limparErro,
+    confirmar,
+    descartar,
+    voltarDoEncerramento,
+  } = useCronometro()
   const [salvando, setSalvando] = useState(false)
   // Clique duplo antes de o botão desabilitar: uma confirmação e um popup só.
   const confirmando = useRef(false)
@@ -29,6 +41,7 @@ export function DialogoConfirmacao() {
   if (sessao?.estado !== 'aguardando_confirmacao') return null
 
   const gravavel = podeGravar(sessao)
+  const podeVoltar = sessao.tipoEncerramento !== 'concluido'
   const segundos = Math.floor(Number(sessao.acumuladoSeg.toPrecision(12)))
   const linhas: [string, string][] = [
     ['Matéria', materia?.nome ?? '—'],
@@ -59,12 +72,14 @@ export function DialogoConfirmacao() {
 
   return (
     <>
-      <AlertDialog open>
-        <AlertDialogContent
-          onEscapeKeyDown={(evento) => {
-            evento.preventDefault()
-          }}
-        >
+      <AlertDialog
+        open
+        onOpenChange={(aberto) => {
+          // Esc, "x" e Cancelar. Enquanto grava, não há mais volta.
+          if (!aberto && podeVoltar && !confirmando.current) void voltarDoEncerramento()
+        }}
+      >
+        <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {sessao.tipoEncerramento === 'concluido' ? 'Tempo concluído!' : 'Revisar sessão'}
@@ -87,27 +102,47 @@ export function DialogoConfirmacao() {
             ))}
           </dl>
 
-          <AlertDialogFooter>
-            {gravavel ? (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setConfirmandoDescarte(true)
-                  }}
-                >
-                  Cancelar
-                </Button>
-                <Button disabled={salvando} onClick={() => void aoConfirmar()}>
-                  Confirmar
-                </Button>
-              </>
-            ) : (
-              <Button variant="destructive" onClick={() => void descartar()}>
-                Descartar
+          {/* Em linha também no celular: o padrão empilha botões da largura da tela. */}
+          <AlertDialogFooter className="flex-row flex-wrap justify-end">
+            <Button
+              variant="ghost"
+              className="mr-auto px-1 text-destructive sm:px-4"
+              disabled={salvando}
+              onClick={() => {
+                if (gravavel) setConfirmandoDescarte(true)
+                else void descartar()
+              }}
+            >
+              Descartar
+            </Button>
+            {podeVoltar && (
+              <AlertDialogCancel className="px-3 sm:px-4" disabled={salvando}>
+                Cancelar
+              </AlertDialogCancel>
+            )}
+            {gravavel && (
+              <Button
+                className="px-3 sm:px-4"
+                disabled={salvando}
+                onClick={() => void aoConfirmar()}
+              >
+                Confirmar
               </Button>
             )}
           </AlertDialogFooter>
+
+          {podeVoltar && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute top-2 right-2"
+              aria-label="Voltar ao estudo"
+              disabled={salvando}
+              onClick={() => void voltarDoEncerramento()}
+            >
+              <XIcon />
+            </Button>
+          )}
         </AlertDialogContent>
       </AlertDialog>
 
