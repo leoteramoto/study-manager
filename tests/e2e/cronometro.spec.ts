@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { semViolacoes } from './apoio/nuvem'
 
 // O build do E2E usa VITE_FONTE_TICKS=principal (ver playwright.config.ts): os
 // ticks vêm do setInterval da página, que o page.clock controla. O worker só
@@ -111,6 +112,44 @@ test('fechar e reabrir a aba mostra a sessão interrompida', async ({ page }) =>
   await expect(confirmacao).toBeHidden()
   const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática-PF' })
   await expect(linha.getByRole('cell').nth(4)).toHaveText('0h01')
+})
+
+test('trocar a matéria no meio do estudo grava tudo na nova matéria', async ({ page }) => {
+  await prepararPlano(page)
+  await page.getByRole('link', { name: 'Cadastro' }).first().click()
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Polícia Federal' })
+    .getByRole('button', { name: 'Nova matéria' })
+    .click()
+  const nova = page.getByRole('dialog', { name: 'Nova matéria' })
+  await nova.getByLabel('Nome').fill('Direito')
+  await nova.getByRole('button', { name: 'Criar matéria' }).click()
+  await expect(nova).toBeHidden()
+  await page.getByRole('link', { name: 'Principal' }).first().click()
+  await page.getByRole('button', { name: 'Editar planejamento' }).click()
+  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
+  await plano.getByLabel('Direito-PF').check()
+  await plano.getByRole('button', { name: 'Salvar' }).click()
+  await expect(plano).toBeHidden()
+
+  await iniciar(page, 2)
+  await avancar(page, 60_000)
+  await page.getByRole('button', { name: 'Trocar matéria' }).click()
+  const troca = page.getByRole('dialog', { name: 'Trocar a matéria do estudo' })
+  await semViolacoes(page, 'diálogo Trocar matéria')
+  await troca.getByLabel('Nova matéria').selectOption({ label: 'Direito-PF' })
+  await troca.getByRole('button', { name: 'Trocar matéria' }).click()
+  await expect(troca).toBeHidden()
+  await expect(tempo(page)).toHaveText(/^01:0\d$/)
+  await avancar(page, 65_000)
+  const dialogo = page.getByRole('alertdialog', { name: 'Tempo concluído!' })
+  await dialogo.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(dialogo).toBeHidden()
+  const estudado = (codigo: string) =>
+    page.getByRole('table').getByRole('row').filter({ hasText: codigo }).getByRole('cell').nth(4)
+  await expect(estudado('Direito-PF')).toHaveText('0h02')
+  await expect(estudado('Matemática-PF')).toHaveText('0h00')
 })
 
 test('salto de 5 min pausa no último heartbeat e permite contar o intervalo', async ({ page }) => {

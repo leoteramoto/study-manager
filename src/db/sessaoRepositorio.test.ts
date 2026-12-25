@@ -4,7 +4,13 @@ import { garantirConfiguracoesPadrao } from './configuracoesRepositorio'
 import { arquivarMateria, criarMateria } from './materiasRepositorio'
 import { criarObjetivo } from './objetivosRepositorio'
 import { definirPlanejamento } from './planejamentoRepositorio'
-import { aplicarEvento, confirmarSessao, iniciarSessao, obterSessao } from './sessaoRepositorio'
+import {
+  aplicarEvento,
+  confirmarSessao,
+  iniciarSessao,
+  obterSessao,
+  trocarMateriaDaSessao,
+} from './sessaoRepositorio'
 import type { Materia } from './tipos'
 
 const T0 = Date.parse('2026-11-22T13:00:00.000Z')
@@ -91,6 +97,57 @@ describe('aplicarEvento', () => {
     await aplicarEvento({ tipo: 'descartar' })
     expect(await obterSessao()).toBeNull()
     expect(await db.registros.count()).toBe(0)
+  })
+})
+
+describe('trocarMateriaDaSessao (RN16)', () => {
+  /** Outra matéria, de outro objetivo, já no planejamento. */
+  async function outraMateria() {
+    const cf = await criarObjetivo({ nome: 'Carreira Fiscal', sigla: 'CF' })
+    const outra = await criarMateria(cf.id, { nome: 'Direito', descricao: '', cor: '#2563eb' })
+    await definirPlanejamento([materia.id, outra.id])
+    return outra
+  }
+
+  it('mantém o tempo e grava um só registro, inteiro, na nova matéria e no objetivo dela', async () => {
+    const outra = await outraMateria()
+    await iniciarSessao(materia.id, 60, em(0))
+    for (let t = 20_000; t <= 10 * MIN; t += 20_000)
+      await aplicarEvento({ tipo: 'heartbeat' }, em(t))
+    await trocarMateriaDaSessao(outra.id, em(10 * MIN))
+    for (let t = 10 * MIN + 20_000; t < 23 * MIN; t += 20_000)
+      await aplicarEvento({ tipo: 'heartbeat' }, em(t))
+    await aplicarEvento({ tipo: 'encerrar' }, em(23 * MIN))
+    await confirmarSessao(em(24 * MIN))
+    const registros = await db.registros.toArray()
+    expect(registros).toHaveLength(1)
+    expect(registros[0]).toMatchObject({
+      materiaId: outra.id,
+      objetivoId: outra.objetivoId,
+      duracaoSeg: 23 * 60,
+      inicio: em(0).toISOString(),
+      fim: em(23 * MIN).toISOString(),
+    })
+  })
+
+  it('recusa matéria fora do planejamento, arquivada ou inexistente, sem mudar a sessão', async () => {
+    const outra = await outraMateria()
+    await iniciarSessao(materia.id, 60, em(0))
+    const antes = await obterSessao()
+    await definirPlanejamento([materia.id])
+    await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow('não está no planejamento')
+    await arquivarMateria(outra.id)
+    await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow('está arquivada')
+    await expect(trocarMateriaDaSessao('nao-existe')).rejects.toThrow('não encontrada')
+    expect(await obterSessao()).toEqual(antes)
+  })
+
+  it('recusa sem sessão e na confirmação', async () => {
+    const outra = await outraMateria()
+    await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow('Não há estudo em andamento')
+    await sessaoAguardando()
+    await expect(trocarMateriaDaSessao(outra.id)).rejects.toThrow('Não há estudo em andamento')
+    expect(await obterSessao()).toMatchObject({ materiaId: materia.id })
   })
 })
 

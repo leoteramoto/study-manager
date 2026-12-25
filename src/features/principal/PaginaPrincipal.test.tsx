@@ -7,7 +7,7 @@ import { criarMateria } from '@/db/materiasRepositorio'
 import { criarObjetivo } from '@/db/objetivosRepositorio'
 import { alterarPeso, definirPlanejamento } from '@/db/planejamentoRepositorio'
 import type { Materia, Registro } from '@/db/tipos'
-import { iniciarSessao } from '@/db/sessaoRepositorio'
+import { iniciarSessao, obterSessao } from '@/db/sessaoRepositorio'
 import { renderizarComCronometro } from '@/test/comCronometro'
 import { criarLiderancaManual } from '@/features/cronometro/motor/lideranca'
 import { PaginaPrincipal } from './PaginaPrincipal'
@@ -187,6 +187,47 @@ describe('PaginaPrincipal', () => {
     expect(linhaDe('Direito-PF')).not.toHaveAttribute('aria-current')
     await usuario.click(screen.getByRole('button', { name: 'Pausar' }))
     expect(await findByTextNaTabela('Pausado')).toBeInTheDocument()
+  })
+
+  it('troca a matéria no meio do estudo sem perder o tempo', async () => {
+    const { mat, dir } = await cenario()
+    await definirPlanejamento([mat.id, dir.id])
+    await iniciarSessao(mat.id, 60)
+    const antes = await obterSessao()
+    const lideranca = criarLiderancaManual({ papel: 'lider', modo: 'sucessao' })
+    const usuario = userEvent.setup()
+    renderizarComCronometro(<PaginaPrincipal />, { lideranca })
+    await usuario.click(await screen.findByRole('button', { name: 'Trocar matéria' }))
+    const dialogo = await screen.findByRole('dialog', { name: 'Trocar a matéria do estudo' })
+    const botao = within(dialogo).getByRole('button', { name: 'Trocar matéria' })
+    expect(botao).toBeDisabled()
+    const campo = within(dialogo).getByLabelText('Nova matéria')
+    expect(within(campo).queryByText('Matemática-PF')).not.toBeInTheDocument()
+    await usuario.selectOptions(campo, 'Direito-PF')
+    await usuario.click(botao)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(linhaDe('Direito-PF')).toHaveAttribute('aria-current', 'true')
+    })
+    expect(linhaDe('Matemática-PF')).not.toHaveAttribute('aria-current')
+    expect(await obterSessao()).toMatchObject({
+      materiaId: dir.id,
+      inicioEm: antes?.inicioEm,
+      acumuladoSeg: antes?.acumuladoSeg,
+      estado: 'em_andamento',
+    })
+  })
+
+  it('sem outra matéria no planejamento, não oferece a troca', async () => {
+    const { mat } = await cenario()
+    await definirPlanejamento([mat.id])
+    await iniciarSessao(mat.id, 60)
+    const lideranca = criarLiderancaManual({ papel: 'lider', modo: 'sucessao' })
+    renderizarComCronometro(<PaginaPrincipal />, { lideranca })
+    await screen.findByRole('button', { name: 'Pausar' })
+    expect(screen.queryByRole('button', { name: 'Trocar matéria' })).not.toBeInTheDocument()
   })
 
   it('ordena por objetivo e matéria, com a matéria fora do plano só no total', async () => {

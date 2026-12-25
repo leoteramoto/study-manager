@@ -1,4 +1,4 @@
-import { PauseIcon, PlayIcon, SquareIcon, XIcon } from 'lucide-react'
+import { ArrowLeftRightIcon, PauseIcon, PlayIcon, SquareIcon, XIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { AvisoErro } from '@/components/AvisoErro'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { lerUltimaDuracao } from '@/lib/preferencias'
 import { cn } from '@/lib/utils'
 import { AvisoPausaAutomatica } from './AvisoPausaAutomatica'
 import { ConfirmarDescarte } from './ConfirmarDescarte'
+import { DialogoTrocarMateria } from './DialogoTrocarMateria'
 import { useCronometro } from './useCronometro'
 
 export interface MateriaDoPlano {
@@ -45,7 +46,11 @@ export function CardCronometro({ materias }: Props) {
   const [minutosTexto, setMinutosTexto] = useState(() => String(lerUltimaDuracao()))
   const [confirmandoDescarte, setConfirmandoDescarte] = useState(false)
 
+  /** `inicioEm` da sessão cujo diálogo de troca está aberto: some com o fim dela. */
+  const [trocando, setTrocando] = useState<string | null>(null)
+
   const emSessao = Boolean(sessao)
+  const outrasMaterias = materias.filter((m) => m.materiaId !== sessao?.materiaId)
   // Nunca escolhe uma matéria sozinho: sem escolha válida, fica vazio e o Iniciar, desabilitado.
   const materiaId = materias.some((m) => m.materiaId === escolhida) ? escolhida : ''
   const corSelecionada = emSessao
@@ -178,6 +183,18 @@ export function CardCronometro({ materias }: Props) {
                 <SquareIcon />
                 Encerrar
               </Button>
+              {outrasMaterias.length > 0 && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    limparErro()
+                    setTrocando(sessao.inicioEm)
+                  }}
+                >
+                  <ArrowLeftRightIcon />
+                  Trocar matéria
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -196,6 +213,17 @@ export function CardCronometro({ materias }: Props) {
           </p>
         )}
       </CardContent>
+
+      {trocando !== null &&
+        sessao?.inicioEm === trocando &&
+        sessao.estado !== 'aguardando_confirmacao' && (
+          <DialogoTrocarMateria
+            opcoes={outrasMaterias}
+            onFechar={() => {
+              setTrocando(null)
+            }}
+          />
+        )}
 
       {confirmandoDescarte && (
         <ConfirmarDescarte

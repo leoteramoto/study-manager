@@ -305,6 +305,33 @@ describe('encerrar antes do fim', () => {
   })
 })
 
+describe('trocarMateria (RN16)', () => {
+  const trocar = { tipo: 'trocarMateria', materiaId: 'm2' } as const
+
+  it('em andamento e pausada, muda só a matéria', () => {
+    const andamento = rodando(60, 10 * SEG)
+    const pausada = aplicar(andamento, { tipo: 'pausar' }, 12 * SEG)
+    for (const s of [andamento, pausada]) {
+      const r = transicionar(s, trocar, em(13 * SEG))
+      expect(r).toEqual({ sessao: { ...s, materiaId: 'm2' }, efeitos: [], alterada: true })
+    }
+  })
+
+  it('não esconde a suspensão: o tick seguinte ainda pausa no último heartbeat', () => {
+    const s = aplicar(rodando(60, 10 * SEG), trocar, 5 * MIN)
+    const r = transicionar(s, { tipo: 'tick' }, em(5 * MIN))
+    expect(r.sessao).toMatchObject({ materiaId: 'm2', estado: 'pausado', acumuladoSeg: 10 })
+  })
+
+  it('não muda nada com a mesma matéria, sem sessão ou aguardando confirmação', () => {
+    const s = rodando(60, 10 * SEG)
+    expect(transicionar(s, { ...trocar, materiaId: 'm1' }, em(0)).alterada).toBe(false)
+    expect(transicionar(null, trocar, em(0)).sessao).toBeNull()
+    const fim = aplicar(s, { tipo: 'encerrar' }, 11 * SEG)
+    expect(transicionar(fim, trocar, em(12 * SEG))).toMatchObject({ sessao: fim, alterada: false })
+  })
+})
+
 describe('descartar', () => {
   it.each(['em_andamento', 'pausado', 'aguardando_confirmacao'] as const)(
     'remove a sessão em %s',

@@ -207,7 +207,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
   - Starting requires a subject from the plan and an integer duration of 1 to 480 minutes.
   - Running and Paused allow "Encerrar" (end early: goes to confirmation with type `antecipado`) and "Cancelar sessão" (discards, after confirming).
   - When the planned time ends, the session goes to Awaiting confirmation with type `concluido`, and the effective time is capped at the planned time.
-- **RN16:** only one session can exist at a time. The subject cannot be changed during a session.
+- **RN16:** only one session can exist at a time. While the session is Running or Paused, "Trocar matéria" moves the whole session to another subject of the plan (same requirements as starting). Time, start and planned duration do not change, and a single record is saved, under the new subject. The subject cannot be changed in Awaiting confirmation.
 - **RN17:** elapsed time is always computed from the wall clock: `acumuladoSeg + (now − segmentoInicioEm)`. **Never** count ticks. The UI refreshes every 1 s.
 - **RN18 (heartbeat):** while the session is Running, `ultimoHeartbeatEm` is written to IndexedDB every 5 s. Every state change is also written immediately.
 - **RN19 (sleep):** if, on any tick or on the `visibilitychange` event, `now − ultimoHeartbeatEm` exceeds 30 s while the session is Running, the app treats it as sleep. It then:
