@@ -138,9 +138,12 @@ describe('SecaoGoogleDrive (RN48)', () => {
     destino.modoAutorizacao = 'nega'
     await userEvent.click(screen.getByRole('button', { name: 'Fazer backup agora' }))
     expect(await screen.findByText(/O envio ficou pendente/)).toBeInTheDocument()
-    expect(screen.getByTestId('situacao-nuvem')).toHaveTextContent(
-      'Envio pendente. Para enviar, clique em "Fazer backup agora"',
-    )
+    // A situação vem do banco (`liveQuery`) e pode chegar logo depois da mensagem.
+    await waitFor(() => {
+      expect(screen.getByTestId('situacao-nuvem')).toHaveTextContent(
+        'Envio pendente. Para enviar, clique em "Fazer backup agora"',
+      )
+    })
   })
 
   it('"Desconectar" confirma, explica que nada é apagado e limpa o estado', async () => {
