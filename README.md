@@ -20,6 +20,8 @@ A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO
 | 6    | Backup, configurações e acabamento              | Concluída |
 | 7    | Backup automático no Google Drive (opcional)    | Concluída |
 | 8    | Publicação no GitHub Pages                      | Concluída |
+| 9    | Juntar dados de dois aparelhos                  | Concluída |
+| 10   | Acompanhamento de estudos (entrega 1 de 2)      | Em teste  |
 
 ## Como usar
 
@@ -32,6 +34,7 @@ Em **Cadastro**, crie seus **objetivos** (ex.: "Polícia Federal", sigla `PF`) e
 - O objetivo de uma matéria não pode ser trocado. Para usar a mesma matéria em outro objetivo, crie uma matéria nova nele.
 - Nada é excluído: objetivos e matérias são **arquivados**. Arquivar um objetivo arquiva as matérias dele, e matérias arquivadas saem do planejamento. Para vê-los, ative **Mostrar arquivados**. Desarquivar um objetivo traz as matérias de volta; uma matéria só pode ser desarquivada se o objetivo dela estiver ativo.
 - A ordem é ajustada com as setas de subir e descer.
+- Ao criar ou editar um objetivo, dá para informar a **data da prova** e o **desconto por erro** (quantos acertos cada erro anula, de 0 a 1). Os dois são opcionais.
 
 ### Principal (planejamento do mês)
 
@@ -41,7 +44,7 @@ Na tela **Principal** ficam o painel do mês e a tabela do planejamento.
 - **Meta mensal:** em horas, de 0,5 a 744. Digite no card do painel e tecle Enter (ou saia do campo); Esc cancela. Depois de definida, a meta não fica vazia: apagar o campo volta ao último valor.
 - **Peso:** de 0,1 a 100, editado direto na tabela. Aceita vírgula ou ponto (`1,5` ou `1.5`); valores com mais de uma casa são arredondados (`1,25` vira `1,3`). Zero, negativo ou campo vazio voltam ao último valor.
 - **Meta da matéria** = meta mensal × peso ÷ soma dos pesos. Ex.: meta de 100 h com pesos 2, 1 e 1 dá 50h00, 25h00 e 25h00.
-- **% concluída** pode passar de 100%, mas só mostra 100% quando a meta foi atingida (99,6% aparece como 99%). Quando o tempo estudado chega à meta, o tempo restante mostra 0h00 e o selo **Meta atingida**. O tempo restante arredonda os minutos para cima, então só mostra 0h00 quando a meta foi mesmo atingida.
+- **% concluída** pode passar de 100%, mas só mostra 100% quando a meta foi atingida (99,6% aparece como 99%). Quando o tempo estudado chega à meta, o tempo restante mostra 0h00 e o selo **Meta atingida**. O tempo restante é a meta exibida menos o tempo estudado exibido, e só mostra 0h00 quando a meta foi mesmo atingida.
 - O painel soma **todo** o tempo do mês, inclusive de matérias fora do planejamento e de lançamentos manuais. Com a meta definida, o % e o tempo restante do painel aparecem mesmo com o planejamento vazio.
 - O mês segue o fuso configurado e vira sozinho, mesmo com o app aberto. Nenhum dado é zerado: o planejamento, os pesos e a meta continuam no mês seguinte.
 
@@ -61,6 +64,62 @@ O card **Cronômetro** fica na tela Principal. A sessão ativa aparece na barra 
 - Com o app aberto em várias abas, uma só cuida da sessão (e toca o alarme). Abrir outra aba não interrompe nada, e se a aba principal fechar, outra assume sem pausar.
 
 **Para o cronômetro não ser pausado à toa:** deixe a aba do app aberta durante a sessão (de preferência instale-o como app) e, no Chrome, inclua o site em **Configurações → Desempenho → Sempre manter estes sites ativos**, para a Economia de memória não descarregar a aba.
+
+### Plano da semana
+
+Em **Plano** ficam a parte de cada matéria na semana (segunda a domingo), as **Revisões de hoje** e **O que estudar agora**. As três primeiras sugestões também aparecem na tela Principal.
+
+- A parte da semana sai do que falta da meta do mês, dividido pelos dias que restam. O que sobrar ou passar numa semana é redistribuído na seguinte. Ex.: 6 h faltando e 21 dias pela frente dão 2 h na semana; sem estudar nada, a semana seguinte pede 3 h.
+- Uma semana que cruza dois meses tem duas partes, cada uma com a meta do seu mês. Horas não cumpridas nunca passam para o mês seguinte. No mês da prova, os dias contam só até a véspera dela.
+- O **ritmo de estudo** é escolhido em **Configurações → Plano de estudos**:
+  - **Uma matéria por vez:** o tempo da semana vai para uma matéria até ela completar a meta do mês. A fila começa pela mais adiantada.
+  - **Equilibrado** (padrão): todas têm uma parte, e a mais atrasada na semana vem primeiro.
+  - **Alternar sempre:** todas têm uma parte, e a que está há mais tempo sem estudo vem primeiro.
+- Matérias com revisão vencida vêm antes, em qualquer ritmo. **Estudar esta** faz o mesmo que o **▶** do Planejamento.
+
+### Tópicos e revisões
+
+Em **Tópicos** ficam os assuntos de cada matéria, com a % já vista. Usar tópicos é opcional: o plano também funciona só com as matérias.
+
+- Crie um tópico por vez, use **Colar lista** (um por linha; os repetidos são ignorados com aviso) ou **Importar edital**.
+- **Marcar como visto** registra a teoria no dia de hoje. No menu **⋮** dá para usar outra data, corrigir, desfazer, editar, mudar a ordem e arquivar.
+- Depois da teoria, o app programa as revisões: 1, 7 e 30 dias, editáveis em Configurações. Se você atrasar uma, as próximas contam do dia em que ela foi feita.
+
+**Importar edital:** o arquivo é um JSON neste formato. Os campos `dataProva`, `descontoPorErro`, `descricao`, `bloco`, `codigo`, `prioridade` e `equivaleA` são opcionais; o `id` de cada tópico é um UUID que não pode mudar entre versões do arquivo.
+
+```json
+{
+  "app": "study-manager",
+  "tipo": "edital",
+  "versao": 1,
+  "objetivo": {
+    "nome": "Concurso X",
+    "sigla": "X",
+    "dataProva": "2027-04-18",
+    "descontoPorErro": 1
+  },
+  "materias": [
+    {
+      "nome": "Língua Portuguesa",
+      "descricao": null,
+      "bloco": "Conhecimentos básicos",
+      "topicos": [
+        {
+          "id": "5b0f7f0a-3c1d-4b8e-9a55-1f2e3d4c5b6a",
+          "codigo": "5.7",
+          "titulo": "Emprego do sinal indicativo de crase",
+          "prioridade": "alta",
+          "equivaleA": []
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Antes de gravar, o app mostra o que vai mudar. Uma matéria que você já tem com outro nome pode ser ligada à do edital: ela recebe o nome novo e mantém o histórico.
+- Importar o mesmo arquivo de novo não duplica nada. Se o objetivo já tem tópicos, o app pede para baixar uma cópia dos dados antes, e o arquivo precisa conter todos os tópicos atuais (a troca por outro edital vem na entrega 2).
+- As matérias novas não entram sozinhas no planejamento.
 
 ### Estatísticas e lançamentos manuais
 
@@ -132,6 +191,8 @@ O Playwright sobe **três builds**. O normal, sem `VITE_GOOGLE_CLIENT_ID` (a var
 ## Atualizações do app
 
 Quando sai uma versão nova, o cabeçalho mostra **Nova versão disponível** e o botão **Atualizar**. O app nunca recarrega sozinho, e o botão fica desabilitado enquanto houver uma sessão do cronômetro.
+
+**Atualização para o formato 2 dos dados (Fase 10):** na primeira abertura depois da atualização, o app pede para baixar uma cópia dos dados no formato antigo e só então converte. Guarde esse arquivo: é com ele que a versão anterior do app volta a funcionar, porque ela não abre dados já convertidos. Atualize todos os aparelhos antes de juntar os dados deles.
 
 ## Estrutura
 
