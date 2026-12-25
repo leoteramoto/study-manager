@@ -49,8 +49,9 @@ Na primeira vez, a tela Hoje pergunta duas coisas:
 Mostra quais matérias estudar em cada dia, por **Semana** ou por **Mês**, até o fim do mês que vem. Os dias que passaram mostram o que você estudou.
 
 - **Perdeu um dia?** Nada a fazer: o que ficou para trás é dividido de novo entre os dias que restam. O mesmo vale quando você estuda a mais.
-- **Toque num dia** para ver os detalhes, **marcar folga** ou mudar as horas só dele. Folga não impede estudar: o tempo conta igual.
-- **Meus dias e horas** muda as horas da semana ou desliga o calendário.
+- **Toque num dia** para ver os detalhes, **marcar folga** ou mudar as horas só dele. Folga não impede estudar: o tempo conta igual. **Desfazer folga**, na mesma janela, traz o estudo de volta.
+- **Estudado ou previsto?** O que você estudou tem a marca cheia com ✓ e fundo destacado; o que é só plano tem a marca vazia.
+- **Meus dias e horas** muda as horas da semana e o **tempo mínimo por matéria** (30 minutos; de 15 a 60), ou desliga o calendário. Num dia curto, o calendário põe poucas matérias e deixa as outras para os dias seguintes.
 - Revisões que vencem vêm primeiro no dia (20 minutos cada). Matéria com prova marcada só é planejada até a véspera.
 - Quando as horas que restam no mês não alcançam a meta, o app avisa quanto cabe. As horas que faltarem não passam para o mês seguinte.
 - O calendário é uma sugestão calculada na hora; só as horas dos dias ficam gravadas.

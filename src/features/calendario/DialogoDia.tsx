@@ -1,3 +1,4 @@
+import { Undo2Icon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/domain/disponibilidade'
 import { formatarDiaPorExtenso } from '@/domain/tempo'
 import { useExecutar } from '@/lib/useExecutar'
+import { Marcador } from './Marcador'
 import { MENSAGEM_HORAS } from './semanaDigitada'
 import { duracaoCurta, ehFolga } from './textosCalendario'
 import type { DiaDoCalendario, ParteDoDia } from './useDiasDoCalendario'
@@ -30,7 +32,15 @@ interface Props {
   onFechar: () => void
 }
 
-function Lista({ titulo, partes }: { titulo: string; partes: ParteDoDia[] }) {
+function Lista({
+  titulo,
+  partes,
+  feito = false,
+}: {
+  titulo: string
+  partes: ParteDoDia[]
+  feito?: boolean
+}) {
   if (partes.length === 0) return null
   return (
     <section className="grid gap-2">
@@ -38,11 +48,7 @@ function Lista({ titulo, partes }: { titulo: string; partes: ParteDoDia[] }) {
       <ul className="grid gap-2 text-sm">
         {partes.map(({ materiaId, nome, cor, segundos, revisoes }) => (
           <li key={materiaId} className="flex items-start gap-2">
-            <span
-              aria-hidden
-              className="mt-1 size-3 shrink-0 rounded-full"
-              style={{ backgroundColor: cor }}
-            />
+            <Marcador cor={cor} feito={feito} className="mt-0.5" />
             <span className="min-w-0 flex-1 wrap-break-word">
               {nome}
               {revisoes.map((topico, i) => (
@@ -67,9 +73,18 @@ export function DialogoDia({ dia, disponibilidade, onFechar }: Props) {
   const [horas, setHoras] = useState(atual === 0 ? '' : formatarMinutosCurto(atual))
   const padrao = disponibilidade.minutosPorDia[diaDaSemana(dia.data)] ?? 0
 
-  const gravar = (minutos: number | null) => {
+  const folgaMarcada = ehFolga(dia) && dia.ajustado
+
+  // Marcar e desfazer a folga deixam a janela aberta: o resultado e o caminho de
+  // volta aparecem na hora.
+  const gravar = (minutos: number | null, fechar = true) => {
     void executar(() => ajustarDia(dia.data, minutos)).then((ok) => {
-      if (ok) onFechar()
+      if (!ok) return
+      if (fechar) onFechar()
+      else {
+        const novas = minutos ?? padrao
+        setHoras(novas === 0 ? '' : formatarMinutosCurto(novas))
+      }
     })
   }
 
@@ -93,11 +108,32 @@ export function DialogoDia({ dia, disponibilidade, onFechar }: Props) {
                 : 'O plano se refaz sozinho a cada estudo.'}
           </DialogDescription>
         </DialogHeader>
-        <Lista titulo="Estudado" partes={dia.estudado} />
+        <Lista titulo="Estudado" partes={dia.estudado} feito />
         {dia.quando === 'passado' && dia.estudado.length === 0 && (
           <p className="text-sm">Nenhum estudo registrado.</p>
         )}
         <Lista titulo={dia.quando === 'hoje' ? 'Falta hoje' : 'Previsto'} partes={dia.previsto} />
+        {folgaMarcada && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-muted px-3 py-2 text-sm"
+          >
+            <p className="min-w-0 flex-[1_1_10rem]">
+              <strong className="font-medium">Folga marcada.</strong> Nada fica planejado para este
+              dia.
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                gravar(null, false)
+              }}
+            >
+              <Undo2Icon />
+              Desfazer folga
+            </Button>
+          </div>
+        )}
         {dia.disponivelMin !== null && (
           <form
             noValidate
@@ -128,13 +164,13 @@ export function DialogoDia({ dia, disponibilidade, onFechar }: Props) {
                   type="button"
                   variant="outline"
                   onClick={() => {
-                    gravar(0)
+                    gravar(0, false)
                   }}
                 >
                   Marcar folga
                 </Button>
               )}
-              {dia.ajustado && (
+              {dia.ajustado && !folgaMarcada && (
                 <Button
                   type="button"
                   variant="ghost"

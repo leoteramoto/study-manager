@@ -7,8 +7,6 @@ import { intervaloDoMes, somarDias } from './tempo'
 
 export const MINUTOS_REVISAO = 20
 const BLOCO_MAXIMO_MIN = 60
-/** Sobra menor que isto entra no bloco em vez de virar outro. */
-const SOBRA_MINIMA_MIN = 15
 const PASSO_MIN = 5
 
 export interface RevisaoPrevista {
@@ -54,6 +52,8 @@ export interface EntradaCalendario {
   ritmo: Ritmo
   hoje: string
   disponibilidade: Disponibilidade
+  /** Menor tempo de uma matéria num dia (RN102). */
+  blocoMinimoMin: number
   /** A próxima revisão de cada tópico das matérias do planejamento, da mais antiga à mais nova. */
   revisoes: readonly RevisaoPrevista[]
   ultimoEstudo: ReadonlyMap<string, string>
@@ -65,12 +65,19 @@ export function fimDoCalendario(hoje: string): string {
   return intervaloDoMes(mes === 12 ? { ano: ano + 1, mes: 1 } : { ano, mes: mes + 1 }).fim
 }
 
-/** Tamanho do próximo bloco, em minutos (RN102). */
-function tamanhoDoBloco(livreMin: number, faltaMin: number): number {
-  let bloco = Math.min(BLOCO_MAXIMO_MIN, faltaMin)
-  if (faltaMin - bloco < SOBRA_MINIMA_MIN) bloco = faltaMin
-  if (livreMin - bloco < SOBRA_MINIMA_MIN && faltaMin > bloco) bloco = Math.min(faltaMin, livreMin)
-  return Math.min(bloco, livreMin)
+/**
+ * Tamanho do próximo bloco, em minutos (RN102). A parte da semana pode ser
+ * passada para completar o mínimo: a semana seguinte desconta. `minimo` é 0
+ * quando a matéria já está no dia.
+ */
+function tamanhoDoBloco(livre: number, faltaSemana: number, faltaMes: number, minimo: number) {
+  const maximo = Math.max(BLOCO_MAXIMO_MIN, minimo)
+  let bloco = Math.max(minimo, Math.min(maximo, faltaSemana))
+  // Uma sobra do mês menor que o mínimo não teria dia próprio: entra neste bloco.
+  if (faltaMes > bloco && faltaMes - bloco < minimo) bloco = faltaMes
+  // O dia também não termina com uma sobra menor que o mínimo, se couber aqui.
+  if (livre - bloco < minimo && faltaMes >= livre) bloco = livre
+  return Math.min(bloco, livre)
 }
 
 /** Menos de um minuto não vira bloco: entra na conta da semana seguinte. */
@@ -86,6 +93,7 @@ export function montarCalendario({
   ritmo,
   hoje,
   disponibilidade,
+  blocoMinimoMin,
   revisoes,
   ultimoEstudo,
 }: EntradaCalendario): Calendario {
@@ -96,6 +104,7 @@ export function montarCalendario({
     return prova != null && prova > hoje && dia >= prova
   }
   const porMateria = new Map(linhas.map((linha) => [linha.materiaId, linha]))
+  const arredondar = (seg: number) => Math.ceil(seg / 60 / PASSO_MIN) * PASSO_MIN
   // O plano é simulado como se cada item fosse cumprido no dia dele.
   const estudos: RegistroParaSoma[] = registros.filter((r) => r.excluidoEm === null)
   const ultimos = new Map(ultimoEstudo)
@@ -135,6 +144,7 @@ export function montarCalendario({
       data === hoje
         ? estudos.reduce((soma, r) => (r.data === hoje ? soma + r.duracaoSeg : soma), 0)
         : 0
+    const abertoHoje = estudadoSeg > 0
     let livre = Math.max(0, disponivelMin - Math.floor(estudadoSeg / 60))
     livre -= livre % PASSO_MIN
     const itens: ItemDoDia[] = []
@@ -155,21 +165,46 @@ export function montarCalendario({
     pendentes = adiadas
 
     const doDia = new Map<string, EstudoDoDia>()
-    let anterior: CotaMateria | null = null
+    // Matérias que já têm tempo neste dia, da última para a primeira: continuar
+    // uma delas não depende do mínimo.
+    const noDia = itens.map((item) => item.materiaId)
+    if (abertoHoje) {
+      for (const { data: dia, materiaId } of estudos) if (dia === data) noDia.push(materiaId)
+    }
     while (livre > 0) {
-      const { itens: ordem, adiantando } = ordenarPorRitmo(cotas, ritmo, ultimos)
+      const { itens: ordem, adiantando } = ordenarPorRitmo(cotas, ritmo, ultimos, true)
       if (adiantando) break
-      // A sobra pequena do dia fica com a matéria anterior, se ela ainda tem meta.
-      const estender: boolean =
-        livre < SOBRA_MINIMA_MIN && anterior !== null && anterior.restanteMesSeg >= livre * 60
-      const proxima: CotaMateria | null | undefined = estender
-        ? anterior
-        : ordem.find((c) => !terminou(c.linha, data))
+      const candidatas = ordem.filter((c) => !terminou(c.linha, data))
+      let proxima: CotaMateria | undefined
+      let minimo = blocoMinimoMin
+      if (livre < blocoMinimoMin && noDia.length > 0) {
+        // Sobra pequena: continua uma matéria do dia que ainda tem meta. Sem
+        // nenhuma, o tempo fica livre.
+        for (const id of [...noDia].reverse()) {
+          proxima ??= cotas.find(
+            (c) =>
+              c.linha.materiaId === id &&
+              !terminou(c.linha, data) &&
+              c.restanteMesSeg >= livre * 60,
+          )
+        }
+      } else {
+        proxima = candidatas[0]
+        // Num dia (ou resto de dia) menor que o mínimo, uma matéria só.
+        if (proxima && noDia.includes(proxima.linha.materiaId)) minimo = 0
+      }
       if (!proxima) break
-      const falta = Math.ceil((proxima.cotaSeg - proxima.feitoSeg) / 60 / PASSO_MIN) * PASSO_MIN
-      const minutos = estender ? livre : tamanhoDoBloco(livre, falta)
+      const minutos =
+        livre < blocoMinimoMin
+          ? livre
+          : tamanhoDoBloco(
+              livre,
+              arredondar(proxima.cotaSeg - proxima.feitoSeg),
+              arredondar(proxima.restanteMesSeg),
+              minimo,
+            )
       const { materiaId } = proxima.linha
-      anterior = proxima
+      noDia.push(materiaId)
       const existente = doDia.get(materiaId)
       if (existente) existente.minutos += minutos
       else {

@@ -4,7 +4,7 @@ import { buscarUltimosEstudos } from '@/db/registrosRepositorio'
 import { listarMarcacoes, listarTopicos } from '@/db/topicosRepositorio'
 import { INTERVALOS_PADRAO, RITMO_PADRAO } from '@/domain/migracao'
 import { montarCalendario } from '@/domain/calendario'
-import { minutosDoDia } from '@/domain/disponibilidade'
+import { BLOCO_MINIMO_PADRAO, minutosDoDia } from '@/domain/disponibilidade'
 import { calcularCotas } from '@/domain/semana'
 import { listarRevisoes, sugerirEstudos } from '@/domain/sugestoes'
 import { calcularSituacoes, situacaoDe } from '@/domain/topicos'
@@ -36,6 +36,7 @@ export function usePlanoSemanal({
 
   const minutosPorDia = configuracoes?.minutosPorDia ?? null
   const ajustes = configuracoes?.ajustesDia
+  const blocoMinimoMin = configuracoes?.blocoMinimoMin ?? BLOCO_MINIMO_PADRAO
   const disponibilidade = useMemo(
     () => (minutosPorDia === null ? null : { minutosPorDia, ajustes: ajustes ?? [] }),
     [minutosPorDia, ajustes],
@@ -106,10 +107,22 @@ export function usePlanoSemanal({
       ritmo,
       hoje,
       disponibilidade,
+      blocoMinimoMin,
       revisoes: futuras,
       ultimoEstudo: ultimoEstudo ?? new Map<string, string>(),
     })
-  }, [disponibilidade, linhas, topicos, situacoes, registros, provas, ritmo, hoje, ultimoEstudo])
+  }, [
+    disponibilidade,
+    blocoMinimoMin,
+    linhas,
+    topicos,
+    situacoes,
+    registros,
+    provas,
+    ritmo,
+    hoje,
+    ultimoEstudo,
+  ])
   const provasPassadas = useMemo(() => {
     const comMaterias = new Set(linhas.map((l) => l.objetivoId))
     return (objetivos ?? []).flatMap(({ id, nome, dataProva }) =>
@@ -125,6 +138,7 @@ export function usePlanoSemanal({
     ritmo,
     hoje,
     disponibilidade,
+    blocoMinimoMin,
     calendario,
     linhas,
     topicos,

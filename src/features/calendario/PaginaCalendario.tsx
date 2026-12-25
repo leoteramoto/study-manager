@@ -12,12 +12,13 @@ import { ApresentacaoCalendario } from './ApresentacaoCalendario'
 import { CelulaDia } from './CelulaDia'
 import { DialogoDia } from './DialogoDia'
 import { DialogoHoras } from './DialogoHoras'
+import { LegendaCalendario } from './LegendaCalendario'
 import { DIAS_DA_SEMANA } from './semanaDigitada'
 import { useDiasDoCalendario } from './useDiasDoCalendario'
 
 type Visao = 'semana' | 'mes'
-/** Diferença menor que isto é só arredondamento dos blocos. */
-const AVISO_NAO_CABE_SEG = 15 * 60
+/** Diferença menor que isto vem do tempo mínimo por matéria, não da falta de horas. */
+const AVISO_NAO_CABE_SEG = 60 * 60
 
 /** Primeiro dia do mês vizinho. */
 function mesVizinho(data: string, direcao: -1 | 1): string {
@@ -174,6 +175,7 @@ export function PaginaCalendario() {
         </div>
       </div>
 
+      <LegendaCalendario />
       {visao === 'mes' && (
         <div aria-hidden className="mb-1 grid grid-cols-7 gap-1 text-center text-xs md:gap-2">
           {DIAS_DA_SEMANA.map((dia) => (
@@ -217,7 +219,11 @@ export function PaginaCalendario() {
         />
       )}
       {dialogo === 'horas' && (
-        <DialogoHoras minutosPorDia={disponibilidade.minutosPorDia} onFechar={fechar} />
+        <DialogoHoras
+          minutosPorDia={disponibilidade.minutosPorDia}
+          blocoMinimoMin={plano.blocoMinimoMin}
+          onFechar={fechar}
+        />
       )}
       {dialogo === 'meta' && (
         <DialogoMeta

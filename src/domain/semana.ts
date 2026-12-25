@@ -148,6 +148,8 @@ export function ordenarPorRitmo(
   cotas: readonly CotaMateria[],
   ritmo: Ritmo,
   ultimoEstudo: ReadonlyMap<string, string>,
+  /** Empate no "Equilibrado": primeiro a menos adiantada no mês (só no calendário, RN102). */
+  desempatarPeloMes = false,
 ): { itens: CotaMateria[]; adiantando: boolean } {
   const pendentes = cotas.filter((cota) => cota.pendente)
   const adiantando = pendentes.length === 0
@@ -159,7 +161,10 @@ export function ordenarPorRitmo(
   const chave = ({ linha }: CotaMateria) => ultimoEstudo.get(linha.materiaId) ?? ''
   const comparar = {
     umaPorVez: porFila,
-    equilibrado: (a: CotaMateria, b: CotaMateria) => cumprido(a) - cumprido(b) || desempatar(a, b),
+    equilibrado: (a: CotaMateria, b: CotaMateria) =>
+      cumprido(a) - cumprido(b) ||
+      (desempatarPeloMes ? a.adiantamento - b.adiantamento : 0) ||
+      desempatar(a, b),
     alternar: (a: CotaMateria, b: CotaMateria) =>
       chave(a) === chave(b) ? desempatar(a, b) : chave(a) < chave(b) ? -1 : 1,
   }[ritmo]

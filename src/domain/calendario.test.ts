@@ -46,6 +46,7 @@ function montar(extra: Partial<EntradaCalendario> = {}) {
     ritmo: 'equilibrado',
     hoje: SEGUNDA,
     disponibilidade: { minutosPorDia: UTEIS, ajustes: [] },
+    blocoMinimoMin: 30,
     revisoes: [],
     ultimoEstudo: new Map(),
     ...extra,
@@ -109,6 +110,71 @@ describe('distribuição pelos dias (RN101, RN102)', () => {
       if (disponivelMin >= 15) expect(itens.every((i) => i.minutos >= 15)).toBe(true)
     }
     expect(texto(r, SEGUNDA)).toBe('A 70')
+  })
+
+  // O caso do print do Leonardo: 10 matérias e a semana cruzando o mês, com só
+  // a sexta-feira em janeiro.
+  const DEZ = 'ABCDEFGHIJ'.split('').map((nome) => linha(nome, 4.5))
+  const FIM_DE_ANO = {
+    linhas: DEZ,
+    hoje: '2026-12-25',
+    disponibilidade: { minutosPorDia: [120, 180, 120, 120, 120, 0, 0], ajustes: [] },
+  }
+
+  it('semana que cruza o mês: poucas matérias no dia, e as outras vêm em seguida', () => {
+    const r = montar(FIM_DE_ANO)
+    expect(texto(r, '2027-01-01')).toBe('A 30, B 30, C 30, D 30')
+    // Na semana seguinte, primeiro as que ficaram de fora.
+    expect(texto(r, '2027-01-04')).toBe('E 60, F 60')
+    expect(texto(r, '2027-01-05')).toBe('G 60, H 60, I 60')
+    expect(texto(r, '2027-01-06')).toBe('J 60, A 60')
+    const janeiro = [...r.dias.values()].filter((d) => d.data >= '2027-01-01')
+    expect(janeiro.flatMap((d) => d.itens).reduce((soma, i) => soma + i.minutos, 0)).toBe(45 * 60)
+    expect(texto(montar({ ...FIM_DE_ANO, blocoMinimoMin: 60 }), '2027-01-01')).toBe('A 60, B 60')
+  })
+
+  it.each([15, 25, 30, 45, 60])('nenhuma matéria fica com menos de %i min num dia', (minimo) => {
+    for (const ritmo of ['equilibrado', 'alternar', 'umaPorVez'] as const) {
+      for (const minutosPorDia of [
+        [120, 180, 120, 120, 120, 0, 0],
+        [70, 100, 130, 55, 20, 10, 0],
+        [0, 35, 0, 90, 0, 240, 0],
+      ]) {
+        const { dias } = montar({
+          ...FIM_DE_ANO,
+          linhas: DEZ.map((l, i) => linha(l.nome, 1.3 + i * 0.7)),
+          ritmo,
+          blocoMinimoMin: minimo,
+          disponibilidade: { minutosPorDia, ajustes: [] },
+        })
+        for (const { itens, disponivelMin } of dias.values()) {
+          const soma = itens.reduce((s, i) => s + i.minutos, 0)
+          expect(soma).toBeLessThanOrEqual(disponivelMin)
+          if (disponivelMin >= minimo) {
+            expect(itens.every((i) => i.minutos >= minimo)).toBe(true)
+          } else expect(itens.length).toBeLessThanOrEqual(1)
+        }
+      }
+    }
+  })
+
+  it('a sobra pequena de hoje continua a matéria já estudada', () => {
+    const r = montar({ registros: [estudo('Redes', SEGUNDA, 105)] })
+    expect(texto(r, SEGUNDA)).toBe('Redes 15')
+    // Com a meta dela cumprida, o tempo fica livre.
+    expect(texto(montar({ registros: [estudo('Redes', SEGUNDA, 110)] }), SEGUNDA)).toBe('Redes 10')
+    const cumprida = [linha('Direito', 4), linha('Redes', 1.75)]
+    const livre = montar({ linhas: cumprida, registros: [estudo('Redes', SEGUNDA, 105)] })
+    expect(texto(livre, SEGUNDA)).toBe('')
+  })
+
+  it('o pouco que falta de uma matéria no mês entra com o tempo mínimo', () => {
+    const r = montar({
+      linhas: [linha('Direito', 4), linha('Redes', 2)],
+      registros: [estudo('Redes', '2027-02-15', 110)],
+    })
+    const redes = [...r.dias.values()].filter((d) => d.data < '2027-03').flatMap((d) => d.itens)
+    expect(redes.filter((i) => i.materiaId === 'Redes').map((i) => i.minutos)).toEqual([30])
   })
 
   it('sem meta, só as revisões; sem matérias, nada', () => {
@@ -195,6 +261,14 @@ describe('revisões no calendário', () => {
     topicoId,
     materiaId,
     venceEm,
+  })
+
+  it('a revisão continua com 20 minutos, e a sobra do dia fica com a mesma matéria', () => {
+    const r = montar({
+      revisoes: [revisao('t1', SEGUNDA)],
+      disponibilidade: { minutosPorDia: [30, 60, 60, 60, 60, 0, 0], ajustes: [] },
+    })
+    expect(texto(r, SEGUNDA)).toBe('rev:t1 20, Direito 10')
   })
 
   it('vêm antes das matérias, 20 minutos cada, e contam na matéria', () => {

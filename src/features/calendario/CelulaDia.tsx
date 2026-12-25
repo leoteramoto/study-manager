@@ -1,9 +1,9 @@
-import { CheckIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { formatarDiaPorExtenso } from '@/domain/tempo'
 import { cn } from '@/lib/utils'
+import { Marcador } from './Marcador'
 import { DIAS_DA_SEMANA } from './semanaDigitada'
-import { descreverDia, duracaoCurta, ehFolga, somarPartes } from './textosCalendario'
+import { descreverDia, duracaoCurta, ehFolga, nomeDaFolga, totalDoDia } from './textosCalendario'
 import type { DiaDoCalendario, ParteDoDia } from './useDiasDoCalendario'
 
 interface Props {
@@ -26,20 +26,27 @@ function Parte({
   compacta: boolean
 }) {
   return (
-    <span className="flex items-baseline gap-1.5">
+    <span
+      className={cn(
+        'flex items-start gap-1.5 rounded',
+        feito ? 'font-medium' : 'text-muted-foreground',
+        feito && (compacta ? 'md:bg-muted md:px-1' : 'bg-muted px-1.5 py-0.5'),
+        !feito && (compacta ? 'md:px-1' : 'px-1.5'),
+      )}
+    >
+      <Marcador cor={parte.cor} feito={feito} className="mt-px" />
+      {/* Na semana em colunas, a duração fica embaixo, para o nome caber sem quebrar. */}
       <span
-        className="size-2.5 shrink-0 translate-y-px rounded-full"
-        style={{ backgroundColor: parte.cor }}
-      />
-      <span
-        className={cn('min-w-0 flex-1', compacta ? 'hidden truncate md:inline' : 'wrap-break-word')}
+        className={cn(
+          'min-w-0 flex-1 gap-1.5',
+          compacta ? 'hidden md:flex' : 'flex lg:flex-col lg:gap-0',
+        )}
       >
-        {parte.nome}
+        <span className={cn('min-w-0 flex-1', compacta ? 'truncate' : 'wrap-break-word')}>
+          {parte.nome}
+        </span>
+        <span className="tabular-nums">{duracaoCurta(parte.segundos)}</span>
       </span>
-      <span className={cn('tabular-nums', compacta && 'hidden md:inline')}>
-        {duracaoCurta(parte.segundos)}
-      </span>
-      {feito && <CheckIcon className={cn('size-3 self-center', compacta && 'hidden md:inline')} />}
     </span>
   )
 }
@@ -47,7 +54,8 @@ function Parte({
 /** Um dia do calendário: toque para ver os detalhes e ajustar as horas (RN104). */
 export function CelulaDia({ dia, posicao, visao, foraDoMes = false, onAbrir }: Props) {
   const mes = visao === 'mes'
-  const total = somarPartes(dia.estudado) + somarPartes(dia.previsto)
+  const total = totalDoDia(dia)
+  const folga = ehFolga(dia) && dia.estudado.length === 0
   return (
     <button
       type="button"
@@ -73,7 +81,7 @@ export function CelulaDia({ dia, posicao, visao, foraDoMes = false, onAbrir }: P
             {!mes && `${DIAS_DA_SEMANA[posicao] ?? ''} `}
             {Number(dia.data.slice(8))}
           </span>
-          {total > 0 && <span className="tabular-nums">{duracaoCurta(total)}</span>}
+          {total !== null && <span className="tabular-nums">{total}</span>}
         </span>
         {dia.provas.map((sigla) => (
           <Badge key={sigla} className="max-w-full">
@@ -95,8 +103,8 @@ export function CelulaDia({ dia, posicao, visao, foraDoMes = false, onAbrir }: P
             <Parte key={p.materiaId} parte={p} feito={false} compacta={mes} />
           ))}
         </span>
-        {ehFolga(dia) && !mes && dia.estudado.length === 0 && (
-          <span className="text-muted-foreground">{dia.ajustado ? 'Folga' : 'Sem estudo'}</span>
+        {folga && (!mes || dia.ajustado) && (
+          <span className="text-muted-foreground">{nomeDaFolga(dia)}</span>
         )}
         {dia.ajustado && dia.disponivelMin !== 0 && dia.disponivelMin !== null && !mes && (
           <span className="text-muted-foreground">Horas ajustadas</span>
