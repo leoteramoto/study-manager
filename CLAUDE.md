@@ -105,7 +105,7 @@ Pode fazer **sem perguntar**:
 - **Números decimais:** `interpretarNumeroBr` aceita **vírgula e ponto** como separador decimal (não há separador de milhar nesses campos: peso ≤ 100, meta ≤ 744). "1,5" → 1.5; "1.5" → 1.5.
 - **Peso com mais de uma casa** é **arredondado para 0,1** e gravado ("1,25" → 1,3). O arredondamento é imune a erro de ponto flutuante (1,15 → 1,2; 1,05 → 1,1; 2,25 → 2,3); nunca usar `Math.round(x * 10)` direto.
 - **Meta mensal não pode ser apagada:** campo vazio ou inválido volta ao último valor válido. Ela só fica vazia antes da primeira definição.
-- **Arredondamento na exibição:** tempo estudado e metas arredondam os minutos **para baixo**; o **tempo restante arredonda para cima**, para nunca mostrar "0h00" sem a meta estar atingida (40 s faltando → "0h01").
+- **Arredondamento na exibição:** tempo estudado e metas arredondam os minutos **para baixo**; o **tempo restante** é a meta exibida menos o estudado exibido (`formatarTempoRestante`), para as colunas fecharem, com mínimo de "0h01" enquanto a meta não estiver atingida (40 s faltando → "0h01"). Até a Fase 9 ele arredondava para cima, e uma matéria sem estudo mostrava 1 minuto a mais que a meta.
 - **Virada do mês com o app aberto:** o mês da tela Principal é calculado a partir de `useAgora` (atualizado a cada minuto) no fuso configurado, e a consulta de registros depende dele.
 - **Seed de desenvolvimento:** botão "Popular dados de teste" na Principal, só em `import.meta.env.DEV`; só roda com o banco vazio e não apaga nada. O texto não pode aparecer no `dist/`.
 - **Tabela principal** mostra só as matérias do planejamento. Peso e meta são gravados no blur/Enter (Esc cancela). Remover do planejamento não pede confirmação (nenhum registro é apagado).
@@ -194,6 +194,7 @@ Pode fazer **sem perguntar**:
 
 ## Ajustes depois da Fase 9 (pedidos pelo usuário)
 - **Cronômetro sem matéria pré-selecionada:** o seletor começa em "Escolha a matéria" e o Iniciar fica desabilitado até a escolha. Ao iniciar, a escolha é limpa, e a sessão seguinte também começa vazia (decisão técnica, para o mesmo engano não acontecer na segunda sessão).
+- **Tabela do Planejamento:** tempo estudado em horas (`0h50`), como as outras colunas; a matéria da sessão ativa fica destacada ("Estudando", "Pausado", "A confirmar").
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.

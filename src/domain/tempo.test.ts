@@ -10,8 +10,8 @@ import {
   formatarDuracaoCurta,
   formatarHoraNoFuso,
   formatarHoras,
-  formatarHorasParaCima,
   formatarMinutos,
+  formatarTempoRestante,
   intervaloDoAno,
   intervaloDoMes,
   mesNoFuso,
@@ -100,19 +100,26 @@ describe('formatarHoras (para baixo)', () => {
   })
 })
 
-describe('formatarHorasParaCima', () => {
-  it('mostra 0h01 quando faltam 40 segundos', () => {
-    expect(formatarHorasParaCima(40)).toBe('0h01')
+describe('formatarTempoRestante', () => {
+  it('sem estudo, mostra o mesmo valor da meta (40 h entre 11 matérias)', () => {
+    const meta = (40 * 3600) / 11
+    expect(formatarHoras(meta)).toBe('3h38')
+    expect(formatarTempoRestante(meta, 0, false)).toBe('3h38')
+    expect(formatarTempoRestante(meta, 50 * 60, false)).toBe('2h48')
   })
 
-  it('arredonda os minutos para cima e mantém minutos exatos', () => {
-    expect(formatarHorasParaCima(25 * 3600 + 1)).toBe('25h01')
-    expect(formatarHorasParaCima(25 * 3600)).toBe('25h00')
-    expect(formatarHorasParaCima(0)).toBe('0h00')
+  it('mostra 0h01 quando faltam 40 segundos, mesmo com os minutos exibidos iguais', () => {
+    expect(formatarTempoRestante(3600, 3560, false)).toBe('0h01')
+    expect(formatarTempoRestante(3650, 3610, false)).toBe('0h01')
   })
 
-  it('não ganha um minuto por ruído de ponto flutuante', () => {
-    expect(formatarHorasParaCima(1200 + 1e-9)).toBe('0h20')
+  it('mostra 0h00 só com a meta atingida', () => {
+    expect(formatarTempoRestante(3600, 3600, true)).toBe('0h00')
+    expect(formatarTempoRestante(3600, 7200, true)).toBe('0h00')
+  })
+
+  it('não perde um minuto por ruído de ponto flutuante', () => {
+    expect(formatarTempoRestante(1200 - 1e-9, 0, false)).toBe('0h20')
   })
 })
 

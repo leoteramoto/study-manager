@@ -14,7 +14,7 @@ import {
   type EntradaLinhas,
   type RegistroParaSoma,
 } from './calculos'
-import { formatarHoras, formatarHorasParaCima, intervaloDoMes } from './tempo'
+import { formatarHoras, formatarTempoRestante, intervaloDoMes } from './tempo'
 
 const H = 3600
 
@@ -152,7 +152,7 @@ describe('meta, percentual e restante', () => {
   it('faltando 40 s mostra 0h01 e a meta não está atingida', () => {
     const restante = calcularRestante(H, H - 40)
     expect(restante.atingida).toBe(false)
-    expect(formatarHorasParaCima(restante.restanteSeg)).toBe('0h01')
+    expect(formatarTempoRestante(H, H - 40, restante.atingida)).toBe('0h01')
   })
 
   it('não considera ruído de ponto flutuante como tempo restante', () => {

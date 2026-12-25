@@ -30,7 +30,7 @@ async function irPara(page: Page, tela: 'Principal' | 'Estatísticas') {
 }
 
 function estudadoNaTabela(page: Page) {
-  // Colunas: % | Peso | Código | Matéria | Tempo (min) | Meta | Restante | Ações
+  // Colunas: % | Peso | Código | Matéria | Tempo | Meta | Restante | Ações
   return page.getByRole('row').filter({ hasText: 'Matemática-PF' }).getByRole('cell').nth(4)
 }
 
@@ -50,7 +50,7 @@ test('RF08: lançamento manual conta na Principal e nas Estatísticas, e a exclu
   await plano.getByLabel('Matemática-PF').check()
   await plano.getByRole('button', { name: 'Salvar' }).click()
   await expect(plano).toBeHidden()
-  await expect(estudadoNaTabela(page)).toHaveText('0')
+  await expect(estudadoNaTabela(page)).toHaveText('0h00')
 
   await irPara(page, 'Estatísticas')
   await expect(page.getByRole('tab', { name: 'novembro de 2026' })).toHaveAttribute(
@@ -77,7 +77,7 @@ test('RF08: lançamento manual conta na Principal e nas Estatísticas, e a exclu
   await expect(totalDoMes(page)).toHaveText('0h45')
 
   await irPara(page, 'Principal')
-  await expect(estudadoNaTabela(page)).toHaveText('45')
+  await expect(estudadoNaTabela(page)).toHaveText('0h45')
   await expect(
     page.getByRole('region', { name: 'Indicadores do mês' }).getByText('0h45'),
   ).toBeVisible()
@@ -91,7 +91,7 @@ test('RF08: lançamento manual conta na Principal e nas Estatísticas, e a exclu
   await expect(totalDoMes(page)).toHaveText('0h00')
 
   await irPara(page, 'Principal')
-  await expect(estudadoNaTabela(page)).toHaveText('0')
+  await expect(estudadoNaTabela(page)).toHaveText('0h00')
 })
 
 test('em 360 px, a aba do mês selecionado rola para ficar visível ao abrir e ao trocar de ano', async ({

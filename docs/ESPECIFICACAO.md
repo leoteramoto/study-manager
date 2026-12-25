@@ -197,7 +197,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 - **RN08:** the monthly target is entered in hours (decimal ≥ 0.5, up to 744) and can be changed at any time without altering time already studied.
 - **RN09:** per-subject target = monthly target × (weight ÷ sum of plan weights). There is no proration by remaining days: a subject added mid-month receives its full share.
 - **RN10:** subject completion % = time studied this month ÷ per-subject target × 100. It can exceed 100%. It is displayed **with no decimal places** (standard rounding), with full internal precision.
-- **RN11:** remaining time = target − studied. If the result is negative, display "0" and highlight the subject as "meta atingida" (target reached).
+- **RN11:** remaining time = target − studied. If the result is negative, display "0" and highlight the subject as "meta atingida" (target reached). The displayed value is the displayed target minus the displayed time studied, so the columns always add up; it is never below `0h01` while the target is not reached.
 - **RN12:** time studied this month is the sum of `duracaoSeg` over non-deleted records whose `data` falls in the current month in the configured time zone. This includes manual entries. The month rollover happens naturally through the date filter; **there is no routine that resets data**. Plan, weights and target carry over unchanged to the next month.
 - **RN13:** if the target is empty or the plan has no subjects, the panel shows "Defina a meta mensal" or "Adicione matérias ao planejamento", and the % and remaining-time columns show "—". The timer is only available with at least one subject in the plan.
 - **RN14:** all sums are done in seconds. Display: whole minutes rounded down in minute columns; hours in the `4h27` format for totals and targets.
@@ -286,7 +286,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 - **RF03 – Plan:** add and remove subjects and edit weights directly in the table.
   - *Acceptance:* with a 100 h target and weights 2, 1 and 1, the targets are 50h00, 25h00 and 25h00; changing the target to 80 h recalculates instantly, without reloading the page.
 - **RF04 – Panel:** shows the current date (in the time zone), monthly target (editable), time studied this month, remaining time, overall % and number of subjects in the plan.
-- **RF05 – Main table:** columns % Concluída | Peso | Código | Matéria | Tempo estudado (min) | Meta da matéria | Tempo restante. Sorted by goal order, then subject order, with the subject's color dot.
+- **RF05 – Main table:** columns % Concluída | Peso | Código | Matéria | Tempo estudado | Meta da matéria | Tempo restante. Sorted by goal order, then subject order, with the subject's color dot. Time studied uses the `4h27` format. The subject of the active session is highlighted ("Estudando", "Pausado" or "A confirmar").
   - *Acceptance:* with a 20 h target and 30 h studied, the subject shows 150%.
 - **RF06 – Timer:** the full flow from RN15 to RN26. An active-session indicator (subject and time) is visible in the sidebar on every screen.
   - *Acceptance:* pausing freezes the time; ending at 23 min of 60 shows 23 min in the confirmation; "Cancelar" saves nothing; closing and reopening the tab shows the recovery modal; simulating a 5-minute clock jump pauses the session counting only up to the last heartbeat.

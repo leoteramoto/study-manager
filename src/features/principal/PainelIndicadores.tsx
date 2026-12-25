@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import type { Painel } from '@/domain/calculos'
 import { arredondarPercentual } from '@/domain/calculos'
-import { formatarDataLonga, formatarHoras, formatarHorasParaCima } from '@/domain/tempo'
+import { formatarDataLonga, formatarHoras, formatarTempoRestante } from '@/domain/tempo'
 import { CampoDecimal } from './CampoDecimal'
 
 interface Props {
@@ -60,7 +60,9 @@ export function PainelIndicadores({ hoje, painel, metaMensalHoras, onSalvarMeta 
         </Indicador>
         <Indicador titulo="Estudado no mês">{formatarHoras(painel.estudadoSeg)}</Indicador>
         <Indicador titulo="Tempo restante">
-          {painel.restanteSeg === null ? '—' : formatarHorasParaCima(painel.restanteSeg)}
+          {metaMensalHoras === null
+            ? '—'
+            : formatarTempoRestante(metaMensalHoras * 3600, painel.estudadoSeg, painel.atingida)}
           {painel.atingida && (
             <Badge variant="secondary" className="ml-2 align-middle">
               Meta atingida

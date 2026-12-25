@@ -7,7 +7,9 @@ import { criarMateria } from '@/db/materiasRepositorio'
 import { criarObjetivo } from '@/db/objetivosRepositorio'
 import { alterarPeso, definirPlanejamento } from '@/db/planejamentoRepositorio'
 import type { Materia, Registro } from '@/db/tipos'
+import { iniciarSessao } from '@/db/sessaoRepositorio'
 import { renderizarComCronometro } from '@/test/comCronometro'
+import { criarLiderancaManual } from '@/features/cronometro/motor/lideranca'
 import { PaginaPrincipal } from './PaginaPrincipal'
 
 const H = 3600
@@ -157,8 +159,34 @@ describe('PaginaPrincipal', () => {
       expect(celulas('Matemática-PF')[0]).toBe('150%')
     })
     const linha = celulas('Matemática-PF')
-    expect(linha[4]).toBe('1.800')
+    expect(linha[4]).toBe('30h00')
     expect(linha[6]).toBe('0h00Meta atingida')
+  })
+
+  it('matéria sem estudo mostra o restante igual à meta', async () => {
+    const { mat, dir, port } = await cenario()
+    await definirPlanejamento([mat.id, dir.id, port.id])
+    await definirMetaMensal(10) // 600 min × 1/7 = 85,7 min.
+    await alterarPeso(mat.id, 5)
+    renderizarComCronometro(<PaginaPrincipal />)
+    await findByTextNaTabela('Direito-PF')
+    await waitFor(() => {
+      expect(celulas('Direito-PF').slice(4, 7)).toEqual(['0h00', '1h25', '1h25'])
+    })
+  })
+
+  it('destaca na lista só a matéria da sessão, em andamento e pausada', async () => {
+    const { mat, dir } = await cenario()
+    await definirPlanejamento([mat.id, dir.id])
+    await iniciarSessao(mat.id, 60)
+    const lideranca = criarLiderancaManual({ papel: 'lider', modo: 'sucessao' })
+    const usuario = userEvent.setup()
+    renderizarComCronometro(<PaginaPrincipal />, { lideranca })
+    await findByTextNaTabela('Estudando')
+    expect(linhaDe('Matemática-PF')).toHaveAttribute('aria-current', 'true')
+    expect(linhaDe('Direito-PF')).not.toHaveAttribute('aria-current')
+    await usuario.click(screen.getByRole('button', { name: 'Pausar' }))
+    expect(await findByTextNaTabela('Pausado')).toBeInTheDocument()
   })
 
   it('ordena por objetivo e matéria, com a matéria fora do plano só no total', async () => {
@@ -271,7 +299,7 @@ describe('PaginaPrincipal', () => {
 
     await findByTextNaTabela('Matemática-PF')
     await waitFor(() => {
-      expect(celulas('Matemática-PF')[4]).toBe('300')
+      expect(celulas('Matemática-PF')[4]).toBe('5h00')
     })
     expect(screen.getByText('30 de novembro de 2026')).toBeInTheDocument()
 
@@ -280,7 +308,7 @@ describe('PaginaPrincipal', () => {
     })
 
     await waitFor(() => {
-      expect(celulas('Matemática-PF')[4]).toBe('120')
+      expect(celulas('Matemática-PF')[4]).toBe('2h00')
     })
     expect(screen.getByText('1 de dezembro de 2026')).toBeInTheDocument()
   })
