@@ -88,11 +88,6 @@ function formatarMinutosTotais(minutosTotais: number): string {
   return `${formatoInteiro.format(horas)}h${doisDigitos(minutos)}`
 }
 
-/** Minutos inteiros de uma duração, arredondados para cima sem ruído de ponto flutuante. */
-function minutosParaCima(segundos: number): number {
-  return Math.ceil(Number((segundos / 60).toPrecision(12)))
-}
-
 /** Minutos inteiros de uma duração, arredondados para baixo sem ruído de ponto flutuante. */
 function minutosParaBaixo(segundos: number): number {
   return Math.floor(Number((segundos / 60).toPrecision(12)))
@@ -104,11 +99,19 @@ export function formatarHoras(segundos: number): string {
 }
 
 /**
- * Duração no formato `4h27`, com os minutos arredondados **para cima**.
- * Usada no tempo restante, para nunca mostrar `0h00` sem a meta estar atingida.
+ * Tempo restante no formato `4h27`: a meta exibida menos o tempo estudado
+ * exibido, para as três colunas sempre fecharem. Sem a meta atingida, nunca
+ * mostra menos de `0h01`.
  */
-export function formatarHorasParaCima(segundos: number): string {
-  return formatarMinutosTotais(minutosParaCima(Math.max(0, segundos)))
+export function formatarTempoRestante(
+  metaSeg: number,
+  estudadoSeg: number,
+  atingida: boolean,
+): string {
+  if (atingida) return formatarMinutosTotais(0)
+  return formatarMinutosTotais(
+    Math.max(1, minutosParaBaixo(metaSeg) - minutosParaBaixo(estudadoSeg)),
+  )
 }
 
 /** Minutos inteiros (para baixo), no formato pt-BR (`1.234`), para colunas em minutos (RN14). */

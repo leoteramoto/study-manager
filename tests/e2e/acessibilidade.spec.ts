@@ -89,6 +89,13 @@ for (const tema of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: /^Excluir registro de Matemática-PF/ }).click()
     await expect(page.getByRole('alertdialog')).toBeVisible()
     await semViolacoes(page, 'confirmação de exclusão')
+    await page.keyboard.press('Escape')
+
+    await page.goto('./#/')
+    await page.getByLabel('Matéria', { exact: true }).selectOption({ label: 'Matemática-PF' })
+    await page.getByRole('button', { name: 'Iniciar' }).click()
+    await expect(page.getByRole('table').getByText('Estudando')).toBeVisible()
+    await semViolacoes(page, 'Principal com sessão em andamento')
   })
 }
 

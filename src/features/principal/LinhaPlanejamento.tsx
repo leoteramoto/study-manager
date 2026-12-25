@@ -4,18 +4,32 @@ import { CodigoMateria } from '@/components/CodigoMateria'
 import { Button } from '@/components/ui/button'
 import type { LinhaPlanejamento as Linha } from '@/domain/calculos'
 import { arredondarPercentual } from '@/domain/calculos'
-import { formatarHoras, formatarHorasParaCima, formatarMinutos } from '@/domain/tempo'
+import { formatarHoras, formatarTempoRestante } from '@/domain/tempo'
+import type { EstadoSessao } from '@/domain/cronometro'
+import { cn } from '@/lib/utils'
 import { CampoDecimal } from './CampoDecimal'
 
 interface Props {
   linha: Linha
+  /** Estado da sessão, quando é desta matéria. */
+  sessao: EstadoSessao | null
   onSalvarPeso: (materiaId: string, peso: number) => void
   onRemover: (materiaId: string) => void
 }
 
-export function LinhaPlanejamento({ linha, onSalvarPeso, onRemover }: Props) {
+const ROTULO_SESSAO: Record<EstadoSessao, string> = {
+  em_andamento: 'Estudando',
+  pausado: 'Pausado',
+  aguardando_confirmacao: 'A confirmar',
+}
+
+export function LinhaPlanejamento({ linha, sessao, onSalvarPeso, onRemover }: Props) {
   return (
-    <tr className="border-b last:border-0" data-atingida={linha.atingida || undefined}>
+    <tr
+      className={cn('border-b last:border-0', sessao && 'bg-accent text-accent-foreground')}
+      aria-current={sessao ? 'true' : undefined}
+      data-atingida={linha.atingida || undefined}
+    >
       <td className="px-3 py-2 font-medium tabular-nums">
         {linha.percentual === null
           ? '—'
@@ -33,14 +47,17 @@ export function LinhaPlanejamento({ linha, onSalvarPeso, onRemover }: Props) {
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
         <CodigoMateria codigo={linha.codigo} cor={linha.cor} />
+        {sessao && <Badge className="ml-2">{ROTULO_SESSAO[sessao]}</Badge>}
       </td>
       <td className="px-3 py-2">{linha.nome}</td>
-      <td className="px-3 py-2 text-right tabular-nums">{formatarMinutos(linha.estudadoSeg)}</td>
+      <td className="px-3 py-2 text-right tabular-nums">{formatarHoras(linha.estudadoSeg)}</td>
       <td className="px-3 py-2 text-right tabular-nums">
         {linha.metaSeg === null ? '—' : formatarHoras(linha.metaSeg)}
       </td>
       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">
-        {linha.restanteSeg === null ? '—' : formatarHorasParaCima(linha.restanteSeg)}
+        {linha.metaSeg === null
+          ? '—'
+          : formatarTempoRestante(linha.metaSeg, linha.estudadoSeg, linha.atingida)}
         {linha.atingida && (
           <Badge variant="secondary" className="ml-2">
             Meta atingida

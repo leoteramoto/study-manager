@@ -1,4 +1,5 @@
 import type { LinhaPlanejamento as Linha } from '@/domain/calculos'
+import { useCronometro } from '@/features/cronometro/useCronometro'
 import { LinhaPlanejamento } from './LinhaPlanejamento'
 
 interface Props {
@@ -12,7 +13,7 @@ const COLUNAS = [
   { titulo: 'Peso', direita: false },
   { titulo: 'Código', direita: false },
   { titulo: 'Matéria', direita: false },
-  { titulo: 'Tempo estudado (min)', direita: true },
+  { titulo: 'Tempo estudado', direita: true },
   { titulo: 'Meta da matéria', direita: true },
   { titulo: 'Tempo restante', direita: true },
   { titulo: 'Ações', direita: true },
@@ -20,6 +21,8 @@ const COLUNAS = [
 
 /** Tabela principal do planejamento (RF05). */
 export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
+  const { sessao } = useCronometro()
+
   if (linhas.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -50,6 +53,7 @@ export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
             <LinhaPlanejamento
               key={linha.materiaId}
               linha={linha}
+              sessao={sessao?.materiaId === linha.materiaId ? sessao.estado : null}
               onSalvarPeso={onSalvarPeso}
               onRemover={onRemover}
             />

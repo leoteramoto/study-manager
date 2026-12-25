@@ -29,7 +29,6 @@ export function IndicadorSessao({ compacto = false }: Props) {
   return (
     <Link
       to="/"
-      aria-label={`Sessão ativa: ${materia?.codigo ?? ''}, ${formatarRelogio(tempoMs)}, ${rotulo}`}
       className={cn(
         'flex items-center gap-3 rounded-md border px-3 text-sm transition-colors',
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
@@ -42,16 +41,17 @@ export function IndicadorSessao({ compacto = false }: Props) {
       <TimerIcon className="size-4 shrink-0" aria-hidden="true" />
       <span className={cn('min-w-0', compacto ? 'flex items-center gap-2' : 'grid')}>
         <span className="flex items-center gap-1.5 truncate font-medium">
+          <span className="sr-only">Sessão ativa: </span>
           <span
             aria-hidden="true"
             className="size-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: materia?.cor ?? 'currentColor' }}
           />
           <span className="truncate">{materia?.codigo ?? '…'}</span>
-        </span>
+        </span>{' '}
         <span className="tabular-nums">
-          {formatarRelogio(tempoMs)}
-          {!compacto && <span className="ml-2 text-xs opacity-80">{rotulo}</span>}
+          {formatarRelogio(tempoMs)}{' '}
+          <span className={compacto ? 'sr-only' : 'ml-1 text-xs opacity-80'}>{rotulo}</span>
         </span>
       </span>
     </Link>
