@@ -135,6 +135,7 @@ async function iniciarPeloCard(minutos?: number) {
     await usuario.clear(campo)
     await usuario.type(campo, String(minutos))
   }
+  await usuario.selectOptions(screen.getByLabelText('Matéria'), materia.codigo)
   await usuario.click(screen.getByRole('button', { name: 'Iniciar' }))
   await screen.findByRole('button', { name: 'Pausar' })
   return usuario
@@ -157,9 +158,32 @@ describe('CardCronometro', () => {
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled()
   })
 
+  it('não pré-seleciona matéria; Iniciar só habilita depois da escolha', async () => {
+    renderizarCard()
+    const usuario = userEvent.setup()
+    const campo = screen.getByLabelText('Matéria')
+    expect(campo).toHaveDisplayValue('Escolha a matéria')
+    expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled()
+    await usuario.selectOptions(campo, materia.codigo)
+    expect(screen.getByRole('button', { name: 'Iniciar' })).toBeEnabled()
+    await usuario.selectOptions(campo, 'Escolha a matéria')
+    expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled()
+  })
+
+  it('mostra a matéria durante a sessão e volta a ficar sem escolha no fim', async () => {
+    renderizarCard()
+    const usuario = await iniciarPeloCard()
+    expect(screen.getByLabelText('Matéria')).toHaveDisplayValue(materia.codigo)
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar sessão' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Descartar sessão' }))
+    expect(await screen.findByRole('button', { name: 'Iniciar' })).toBeDisabled()
+    expect(screen.getByLabelText('Matéria')).toHaveDisplayValue('Escolha a matéria')
+  })
+
   it('valida os minutos e lembra o último valor usado', async () => {
     renderizarCard()
     const usuario = userEvent.setup()
+    await usuario.selectOptions(screen.getByLabelText('Matéria'), materia.codigo)
     const campo = screen.getByLabelText('Minutos')
     expect(campo).toHaveValue(60)
     await usuario.clear(campo)

@@ -97,6 +97,7 @@ test('o worker do cronômetro carrega sob o caminho e o tempo corre', async ({
   await expect(plano).toBeHidden()
 
   await page.getByLabel('Minutos').fill('5')
+  await page.getByLabel('Matéria', { exact: true }).selectOption({ label: 'Matemática-PF' })
   await page.getByRole('button', { name: 'Iniciar' }).click()
   await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
   // O worker pode ter sido criado antes do clique (a fonte de ticks sobe com o provedor).

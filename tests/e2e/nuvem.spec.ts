@@ -36,6 +36,7 @@ async function gravacoes(page: Page): Promise<number> {
 async function sessaoDeUmMinuto(page: Page) {
   await page.getByRole('link', { name: 'Principal' }).first().click()
   await page.getByLabel('Minutos').fill('1')
+  await page.getByLabel('Matéria', { exact: true }).selectOption({ index: 1 })
   await page.getByRole('button', { name: 'Iniciar' }).click()
   await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
   for (let feito = 0; feito < 60_000; feito += 5000) await page.clock.runFor(5000)

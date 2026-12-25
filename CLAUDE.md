@@ -192,6 +192,9 @@ Pode fazer **sem perguntar**:
 - **Marca `backupAparelho`:** a versão anterior do app não enxerga os arquivos novos. Se a Fase 9 for desfeita, "Restaurar do Google Drive" só listará os backups antigos; os novos continuam na pasta e podem ser baixados do Drive e restaurados por arquivo.
 - **Banco da nuvem continua na v1:** os campos `aparelhoId` e `nomeAparelho` não são indexados, e `obterEstadoNuvem` completa as linhas antigas.
 
+## Ajustes depois da Fase 9 (pedidos pelo usuário)
+- **Cronômetro sem matéria pré-selecionada:** o seletor começa em "Escolha a matéria" e o Iniciar fica desabilitado até a escolha. Ao iniciar, a escolha é limpa, e a sessão seguinte também começa vazia (decisão técnica, para o mesmo engano não acontecer na segunda sessão).
+
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.
 - **"Reconectar" depois de desconectar e conectar em seguida (etapa 3):** com a revogação funcionando, o Google cancela a autorização inteira; um token pedido logo depois pode ser recusado (401) no envio seguinte, e o app mostra "Envio pendente" + "Reconectar" (comportamento da RN49, sem perda). Não confirmado pela Network; nada foi mudado.

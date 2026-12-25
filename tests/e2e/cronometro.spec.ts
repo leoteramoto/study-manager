@@ -34,6 +34,7 @@ async function prepararPlano(page: Page) {
 
 async function iniciar(page: Page, minutos: number) {
   await page.getByLabel('Minutos').fill(String(minutos))
+  await page.getByLabel('Matéria', { exact: true }).selectOption({ label: 'Matemática-PF' })
   await page.getByRole('button', { name: 'Iniciar' }).click()
   await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
 }
