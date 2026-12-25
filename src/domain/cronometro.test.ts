@@ -542,3 +542,85 @@ describe('formatarRelogio', () => {
     expect(formatarRelogio(valor)).toBe(esperado)
   })
 })
+
+describe('voltar do encerramento (RN21)', () => {
+  const visto = (quando: number) => em(quando).toISOString()
+
+  it('em andamento: volta contando também o tempo da revisão', () => {
+    const antes = rodando(60, 10 * MIN)
+    const revisao = aplicar(antes, { tipo: 'encerrar' }, 10 * MIN)
+    const evento = {
+      tipo: 'voltarDoEncerramento',
+      anterior: antes,
+      vistoEm: visto(12 * MIN),
+    } as const
+    const s = aplicar(revisao, evento, 12 * MIN)
+    expect(s).toEqual({ ...antes, ultimoHeartbeatEm: visto(12 * MIN) })
+    expect(tempoContadoMs(s, em(12 * MIN))).toBe(12 * MIN)
+  })
+
+  it('o computador dormiu durante a revisão: pausa no último instante visto (RN19)', () => {
+    const antes = rodando(60, 10 * MIN)
+    const revisao = aplicar(antes, { tipo: 'encerrar' }, 10 * MIN)
+    const r = transicionar(
+      revisao,
+      { tipo: 'voltarDoEncerramento', anterior: antes, vistoEm: visto(11 * MIN) },
+      em(40 * MIN),
+    )
+    expect(r.efeitos).toEqual(['pausaAutomatica'])
+    expect(r.sessao).toMatchObject({
+      estado: 'pausado',
+      acumuladoSeg: 11 * 60,
+      motivoPausaAutomatica: 'suspensao',
+      pausaDetectadaEm: visto(40 * MIN),
+    })
+  })
+
+  it('o planejado acabou durante a revisão: volta como concluído (RN15)', () => {
+    const antes = rodando(11, 10 * MIN)
+    const revisao = aplicar(antes, { tipo: 'encerrar' }, 10 * MIN)
+    const r = transicionar(
+      revisao,
+      { tipo: 'voltarDoEncerramento', anterior: antes, vistoEm: visto(12 * MIN) },
+      em(12 * MIN),
+    )
+    expect(r.efeitos).toEqual(['alertaFim'])
+    expect(r.sessao).toMatchObject({ tipoEncerramento: 'concluido', fimEm: visto(11 * MIN) })
+  })
+
+  it('pausada: volta idêntica, inclusive com o tempo não contado', () => {
+    const antes = aplicar(rodando(60, 5 * MIN), { tipo: 'tick' }, 9 * MIN)
+    expect(antes.motivoPausaAutomatica).toBe('suspensao')
+    const revisao = aplicar(antes, { tipo: 'encerrar' }, 9 * MIN + SEG)
+    const evento = {
+      tipo: 'voltarDoEncerramento',
+      anterior: antes,
+      vistoEm: visto(9 * MIN),
+    } as const
+    expect(aplicar(revisao, evento, 20 * MIN)).toEqual(antes)
+  })
+
+  it('sem a sessão anterior, ou com uma que não é a dela: volta pausada', () => {
+    const antes = rodando(60, 10 * MIN)
+    const revisao = aplicar(antes, { tipo: 'encerrar' }, 10 * MIN)
+    const antiga = aplicar(rodando(60, 5 * MIN), { tipo: 'pausar' }, 5 * MIN)
+    const outra = { ...antes, inicioEm: visto(SEG) }
+    for (const anterior of [null, antiga, outra, revisao]) {
+      const evento = { tipo: 'voltarDoEncerramento', anterior, vistoEm: visto(12 * MIN) } as const
+      expect(aplicar(revisao, evento, 12 * MIN)).toMatchObject({
+        estado: 'pausado',
+        acumuladoSeg: 600,
+        tipoEncerramento: null,
+        fimEm: null,
+        ultimoHeartbeatEm: visto(10 * MIN),
+      })
+    }
+  })
+
+  it('não se aplica ao tempo concluído nem fora da revisão', () => {
+    const evento = { tipo: 'voltarDoEncerramento', anterior: null, vistoEm: visto(MIN) } as const
+    const concluida = aplicar(rodando(1, 55 * SEG), { tipo: 'tick' }, 60 * SEG)
+    expect(transicionar(concluida, evento, em(MIN)).alterada).toBe(false)
+    expect(transicionar(rodando(60, 55 * SEG), evento, em(MIN)).alterada).toBe(false)
+  })
+})

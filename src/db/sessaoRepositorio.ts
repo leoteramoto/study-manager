@@ -92,8 +92,8 @@ export async function iniciarSessao(
 export async function trocarMateriaDaSessao(
   materiaId: string,
   agora: Date = new Date(),
-): Promise<void> {
-  await db.transaction(
+): Promise<SessaoAtiva> {
+  return db.transaction(
     'rw',
     [db.sessaoAtiva, db.materias, db.objetivos, db.planejamento],
     async () => {
@@ -104,6 +104,7 @@ export async function trocarMateriaDaSessao(
       await exigirMateriaDoPlano(materiaId, db)
       const { sessao, alterada } = transicionar(atual, { tipo: 'trocarMateria', materiaId }, agora)
       if (alterada && sessao) await db.sessaoAtiva.put(sessao)
+      return sessao ?? atual
     },
   )
 }

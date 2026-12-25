@@ -57,6 +57,7 @@ export type EventoCronometro =
   | { tipo: 'encerrar' }
   | { tipo: 'recuperar' }
   | { tipo: 'encerrarRecuperada' }
+  | { tipo: 'voltarDoEncerramento'; anterior: Sessao | null; vistoEm: string }
   | { tipo: 'contarIntervalo' }
   | { tipo: 'trocarMateria'; materiaId: string }
   | { tipo: 'descartar' }
@@ -276,6 +277,10 @@ export function transicionar(
     return { sessao: { ...atual, materiaId: evento.materiaId }, efeitos: [], alterada: true }
   }
 
+  if (evento.tipo === 'voltarDoEncerramento') {
+    return voltarDoEncerramento(atual, evento.anterior, evento.vistoEm, agoraMs)
+  }
+
   if (evento.tipo === 'recuperar') {
     // RN20: a sessão estava em andamento sem nenhuma aba cuidando dela.
     if (atual.estado !== 'em_andamento') return nada(atual)
@@ -386,6 +391,56 @@ function encerrar(
       motivoPausaAutomatica: null,
       pausaDetectadaEm: null,
     },
+    efeitos: [],
+    alterada: true,
+  }
+}
+
+/** `anterior` é mesmo a sessão que, ao ser encerrada, virou `atual`? */
+function deuOrigem(anterior: Sessao, atual: Sessao): boolean {
+  if (anterior.inicioEm !== atual.inicioEm || !atual.fimEm) return false
+  let acumuladoSeg = anterior.acumuladoSeg
+  if (anterior.estado === 'em_andamento' && anterior.segmentoInicioEm) {
+    acumuladoSeg += (ms(atual.fimEm) - ms(anterior.segmentoInicioEm)) / 1000
+  } else if (anterior.estado !== 'pausado' || anterior.ultimoHeartbeatEm !== atual.fimEm) {
+    return false
+  }
+  return Math.abs(acumuladoSeg - atual.acumuladoSeg) < 0.001
+}
+
+/**
+ * Desiste do encerramento (RN21): a sessão volta a ser como antes do clique.
+ * Se estava em andamento, o tempo da revisão também conta, até `vistoEm` (último
+ * instante em que o app estava vivo): um intervalo maior que o limite até agora
+ * é suspensão (RN19), e o planejado alcançado conclui a sessão (RN15).
+ *
+ * Sem a sessão `anterior` (app recarregado, outra aba), volta pausada: nada é
+ * contado sem se saber se o estudo estava correndo.
+ */
+function voltarDoEncerramento(
+  atual: Sessao,
+  anterior: Sessao | null,
+  vistoEm: string,
+  agoraMs: number,
+): ResultadoTransicao {
+  if (atual.estado !== 'aguardando_confirmacao' || atual.tipoEncerramento === 'concluido') {
+    return nada(atual)
+  }
+  if (!anterior || !atual.fimEm || !deuOrigem(anterior, atual)) {
+    return {
+      sessao: { ...atual, estado: 'pausado', tipoEncerramento: null, fimEm: null },
+      efeitos: [],
+      alterada: true,
+    }
+  }
+  const restaurada: Sessao = { ...anterior, materiaId: atual.materiaId }
+  if (restaurada.estado === 'pausado') return { sessao: restaurada, efeitos: [], alterada: true }
+
+  restaurada.ultimoHeartbeatEm = iso(Math.max(ms(atual.fimEm), Math.min(ms(vistoEm), agoraMs)))
+  const verificada = verificar(restaurada, agoraMs)
+  if (verificada.alterada) return verificada
+  return {
+    sessao: { ...restaurada, ultimoHeartbeatEm: iso(agoraMs) },
     efeitos: [],
     alterada: true,
   }

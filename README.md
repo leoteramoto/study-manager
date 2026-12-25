@@ -49,9 +49,9 @@ Na tela **Principal** ficam o painel do mês e a tabela do planejamento.
 
 O card **Cronômetro** fica na tela Principal. A sessão ativa aparece na barra lateral (no celular, no cabeçalho) em todas as telas; clicando nela você volta à Principal.
 
-- Nenhuma matéria vem pré-selecionada, para não iniciar a errada; depois de cada sessão a escolha volta a ficar vazia.
+- Nenhuma matéria vem pré-selecionada, para não iniciar a errada. Depois de um estudo, a matéria estudada continua escolhida até a página ser recarregada.
 - Escolha uma matéria do planejamento e a duração (1 a 480 minutos; o campo lembra o último valor) e clique em **Iniciar**. Sem matérias no planejamento, o cronômetro fica indisponível.
-- **Pausar/Continuar** (ou a tecla **Espaço**, fora de campos e botões), **Encerrar** (vai para a revisão antes do fim) e **Cancelar sessão** (descarta, depois de confirmar). Só existe uma sessão por vez.
+- **Pausar/Continuar** (ou a tecla **Espaço**, fora de campos e botões), **Encerrar** (vai para a revisão antes do fim; **Cancelar**, o **x** ou **Esc** voltam ao estudo como estava, sem perder tempo) e **Cancelar sessão** (descarta, depois de confirmar). Só existe uma sessão por vez.
 - Atalho: o botão **▶** de cada linha do Planejamento inicia o cronômetro na hora naquela matéria, com os minutos do campo **Minutos**. Com um estudo aberto, mesmo pausado, os botões ficam bloqueados.
 - Começou na matéria errada? **Trocar matéria** passa a sessão inteira para outra matéria do planejamento, sem parar o cronômetro nem perder o tempo já contado. Vale enquanto o estudo está em andamento ou pausado.
 - Quando o tempo acaba, o app abre a revisão em qualquer tela, toca o som (se ativado) e, com a aba em segundo plano, envia uma notificação do sistema. Para receber notificações, permita-as em **Configurações → Notificações**.

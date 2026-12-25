@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { semViolacoes } from './apoio/nuvem'
 
@@ -205,4 +206,33 @@ test('duas abas: a nova não mostra o modal e assume quando a primeira fecha', a
   await expect(outra.getByRole('alertdialog')).toHaveCount(0)
   await expect(outra.getByText(/pausado/i)).toHaveCount(0)
   await expect(tempo(outra)).toHaveText(/^00:[45]\d$/)
+})
+
+test('no celular, dá para voltar da revisão e os botões ficam em linha', async ({ page }) => {
+  await prepararPlano(page)
+  await page.setViewportSize({ width: 360, height: 760 })
+  await iniciar(page, 60)
+  await avancar(page, 120_000)
+  await page.getByRole('button', { name: 'Encerrar' }).click()
+  const revisao = page.getByRole('alertdialog', { name: 'Revisar sessão' })
+  await expect(revisao).toBeVisible()
+
+  // A animação de abertura mudaria as medidas.
+  await revisao.evaluate((janela) => Promise.all(janela.getAnimations().map((a) => a.finished)))
+  const topos = new Set<number>()
+  for (const nome of ['Descartar', 'Cancelar', 'Confirmar']) {
+    const caixa = await revisao.getByRole('button', { name: nome }).boundingBox()
+    expect(caixa?.width).toBeLessThan(140)
+    topos.add(Math.round(caixa?.y ?? 0))
+  }
+  expect(topos.size).toBe(1)
+  // Só a janela: o indicador do cabeçalho pulsa sem parar durante a revisão.
+  const axe = await new AxeBuilder({ page }).include('[role="alertdialog"]').analyze()
+  expect(axe.violations).toEqual([])
+
+  await avancar(page, 60_000)
+  await revisao.getByRole('button', { name: 'Voltar ao estudo' }).click()
+  await expect(revisao).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+  await expect(tempo(page)).toHaveText('03:00')
 })
