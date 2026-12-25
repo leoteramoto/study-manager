@@ -35,6 +35,17 @@ export const esquemaAjustes = z
     'Os dias ajustados devem estar em ordem, sem repetir.',
   )
 
+/** Menor tempo de uma matéria num dia do calendário (RN102). */
+export const BLOCO_MINIMO_PADRAO = 30
+export const OPCOES_BLOCO_MINIMO = [15, 20, 25, 30, 35, 40, 45, 50, 55, 60] as const
+
+export const esquemaBlocoMinimo = z
+  .number()
+  .refine(
+    (minutos) => OPCOES_BLOCO_MINIMO.some((opcao) => opcao === minutos),
+    'O tempo mínimo por matéria vai de 15 a 60 minutos, de 5 em 5.',
+  )
+
 /** Troca ou, com `null`, retira o ajuste de um dia. */
 export function comAjuste(
   ajustes: readonly AjusteDia[],

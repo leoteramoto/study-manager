@@ -48,6 +48,7 @@ function vazio(): DadosBackup {
       metaDoMes: null,
       minutosPorDia: null,
       ajustesDia: [],
+      blocoMinimoMin: 30,
       schemaVersion: 2,
     },
   }

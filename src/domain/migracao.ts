@@ -4,6 +4,8 @@
 // Os valores novos vêm antes dos campos da linha: nada do que já existe é
 // trocado, e um arquivo adulterado continua sendo recusado na validação.
 
+import { BLOCO_MINIMO_PADRAO } from './disponibilidade'
+
 export const RITMO_PADRAO = 'equilibrado'
 export const INTERVALOS_PADRAO: readonly number[] = [1, 7, 30]
 
@@ -29,6 +31,7 @@ export function converterConfiguracoes(linha: object): object {
     metaDoMes: null,
     minutosPorDia: null,
     ajustesDia: [],
+    blocoMinimoMin: BLOCO_MINIMO_PADRAO,
     ...linha,
     schemaVersion: 2,
   }
