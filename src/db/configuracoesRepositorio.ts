@@ -3,6 +3,7 @@ import { db, SCHEMA_VERSION } from './banco'
 import { ErroNegocio, validarOuFalhar } from './erros'
 import type { Configuracoes } from './tipos'
 import { esquemaMetaMensal } from '@/domain/calculos'
+import { INTERVALOS_PADRAO, RITMO_PADRAO } from '@/domain/migracao'
 import { canonizarFuso, detectarFusoNavegador } from '@/lib/fuso'
 import { SOM_PADRAO, SONS } from '@/lib/sons'
 
@@ -18,6 +19,9 @@ export function criarConfiguracoesPadrao(fusoHorario = detectarFusoNavegador()):
     volume: 0.7,
     notificacoesAtivas: false,
     ultimoBackupEm: null,
+    ritmoEstudo: RITMO_PADRAO,
+    intervalosRevisaoDias: [...INTERVALOS_PADRAO],
+    metaDoMes: null,
     schemaVersion: SCHEMA_VERSION,
   }
 }

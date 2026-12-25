@@ -77,6 +77,7 @@ export async function criarMateria(objetivoId: string, dados: DadosMateria): Pro
       nome,
       codigo,
       descricao,
+      bloco: null,
       cor,
       ordem: proximaOrdem(todas.filter((m) => m.objetivoId === objetivoId)),
       ativo: true,

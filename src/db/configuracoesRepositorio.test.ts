@@ -19,16 +19,19 @@ afterEach(() => {
   db.close()
 })
 
-describe('schema v1', () => {
+describe('schema v2', () => {
   it('cria todas as tabelas da especificação', () => {
-    expect(db.verno).toBe(1)
+    expect(db.verno).toBe(2)
     expect(db.tables.map((t) => t.name).sort()).toEqual([
       'configuracoes',
+      'marcacoes',
       'materias',
       'objetivos',
       'planejamento',
+      'questoes',
       'registros',
       'sessaoAtiva',
+      'topicos',
     ])
   })
 
@@ -53,6 +56,9 @@ describe('configurações padrão', () => {
       volume: 0.7,
       notificacoesAtivas: false,
       ultimoBackupEm: null,
+      ritmoEstudo: 'equilibrado',
+      intervalosRevisaoDias: [1, 7, 30],
+      metaDoMes: null,
       schemaVersion: SCHEMA_VERSION,
     })
   })

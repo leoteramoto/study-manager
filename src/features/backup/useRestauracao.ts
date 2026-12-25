@@ -83,7 +83,7 @@ export function useRestauracao(modo: ModoRestauracao) {
       executar(async () => {
         if (normal && (await existeSessaoAtiva())) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
         const backup = await validarBackup(await lerTexto())
-        const previa = acao === 'juntar' ? await preverJuncao(backup.dados) : null
+        const previa = acao === 'juntar' ? await preverJuncao(backup) : null
         setCopia({ situacao: 'pendente' })
         setEtapa({ tipo: 'confirmar', backup, origem, acao, previa })
       }),
@@ -116,7 +116,7 @@ export function useRestauracao(modo: ModoRestauracao) {
         }
         if (await existeSessaoAtiva()) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
         // Passo 9: tudo numa transação só.
-        if (acao === 'juntar') ({ totalRegistros } = await juntarBackup(backup.dados))
+        if (acao === 'juntar') ({ totalRegistros } = await juntarBackup(backup))
         else await restaurarBackup(backup.dados)
       })
       if (!ok) {

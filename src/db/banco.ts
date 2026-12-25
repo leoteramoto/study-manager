@@ -1,12 +1,16 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { VERSAO_SCHEMA } from '@/domain/backup'
+import { converterConfiguracoes, converterMateria, converterObjetivo } from '@/domain/migracao'
 import type {
   Configuracoes,
   ItemPlanejamento,
+  Marcacao,
   Materia,
   Objetivo,
+  Questoes,
   Registro,
   SessaoAtiva,
+  Topico,
 } from './tipos'
 
 export const NOME_BANCO = 'study-manager'
@@ -20,6 +24,9 @@ export type BancoStudyManager = Dexie & {
   registros: EntityTable<Registro, 'id'>
   sessaoAtiva: EntityTable<SessaoAtiva, 'id'>
   configuracoes: EntityTable<Configuracoes, 'id'>
+  topicos: EntityTable<Topico, 'id'>
+  marcacoes: EntityTable<Marcacao, 'id'>
+  questoes: EntityTable<Questoes, 'id'>
 }
 
 /**
@@ -38,6 +45,27 @@ export function criarBanco(nome = NOME_BANCO): BancoStudyManager {
     sessaoAtiva: 'id',
     configuracoes: 'id',
   })
+  // Versão 2 (Fase 10): tópicos, marcações e questões. A conversão é uma
+  // transação só e só roda depois da cópia dos dados (RN97, `conversao.ts`).
+  banco
+    .version(2)
+    .stores({
+      topicos: 'id, materiaId',
+      marcacoes: 'id, topicoId',
+      questoes: 'id, materiaId, topicoId, data',
+    })
+    .upgrade(async (transacao) => {
+      const converter = (tabela: string, converterLinha: (linha: object) => object) =>
+        transacao
+          .table<object>(tabela)
+          .toCollection()
+          .modify((linha) => {
+            Object.assign(linha, converterLinha(linha))
+          })
+      await converter('objetivos', converterObjetivo)
+      await converter('materias', converterMateria)
+      await converter('configuracoes', converterConfiguracoes)
+    })
   return banco
 }
 

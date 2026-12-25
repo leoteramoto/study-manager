@@ -32,7 +32,7 @@ test('cria a linha padrão de configurações no IndexedDB', async ({ page }) =>
         }
       }),
   )
-  expect(config).toMatchObject({ id: 'app', somAtivo: true, volume: 0.7, schemaVersion: 1 })
+  expect(config).toMatchObject({ id: 'app', somAtivo: true, volume: 0.7, schemaVersion: 2 })
 })
 
 test('continua funcionando offline após a primeira visita', async ({ page, context }) => {

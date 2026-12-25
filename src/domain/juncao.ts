@@ -1,4 +1,4 @@
-// Junção dos dados de dois aparelhos (Fase 9, RN54–RN58). Função pura: recebe
+// Junção dos dados de dois aparelhos (Fase 9, RN54–RN58; Fase 10, RN98). Função pura: recebe
 // os dados deste aparelho e os do outro (backup já validado) e devolve o
 // resultado, sem tocar no banco. Juntar nunca perde registro.
 //
@@ -7,10 +7,14 @@
 // - juntar A com B e B com A dá os mesmos objetivos, matérias e registros.
 import type { DadosBackup, Resultado } from './backup'
 import { chaveComparacao } from './codigo'
+import { unificarTopicos } from './juncaoTopicos'
 
 type Objetivo = DadosBackup['objetivos'][number]
 type Materia = DadosBackup['materias'][number]
 type Registro = DadosBackup['registros'][number]
+type Topico = DadosBackup['topicos'][number]
+type Marcacao = DadosBackup['marcacoes'][number]
+type Questoes = DadosBackup['questoes'][number]
 
 /** O que muda **neste** aparelho com a junção (mostrado antes da confirmação). */
 export interface ResumoJuncao {
@@ -24,6 +28,11 @@ export interface ResumoJuncao {
   cadastrosAlterados: number
   /** Siglas e códigos criados nos dois aparelhos, que viram um cadastro só. */
   unificados: string[]
+  topicosNovos: number
+  marcacoesNovas: number
+  questoesNovas: number
+  /** Tópicos, marcações e questões que já existiam aqui e mudam. */
+  acompanhamentoAlterado: number
   planejamentoTrazido: boolean
   metaTrazida: boolean
   nadaMuda: boolean
@@ -43,7 +52,7 @@ export interface ResultadoJuncao {
  * arquivamento junto com o objetivo). Ficam fora do desempate: senão, a versão
  * escolhida poderia mudar ao repetir a junção.
  */
-const AJUSTADOS = ['ordem', 'ativo']
+const AJUSTADOS = ['ordem', 'ativo', 'idsEquivalentes']
 
 /** Texto da linha que não depende da ordem dos campos. */
 function serializar(linha: object, ignorar: readonly string[] = []): string {
@@ -79,7 +88,10 @@ function cadastroMaisRecente<T extends { atualizadoEm: string; ordem: number; at
 }
 
 /** A exclusão sempre vence, mesmo contra uma edição posterior (RN55). */
-function escolherRegistro(a: Registro, b: Registro): Registro {
+function escolherRegistro<T extends { atualizadoEm: string; excluidoEm: string | null }>(
+  a: T,
+  b: T,
+): T {
   if ((a.excluidoEm === null) !== (b.excluidoEm === null)) return a.excluidoEm === null ? b : a
   return maisRecente(a, b)
 }
@@ -239,6 +251,45 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
     ).values(),
   ]
 
+  // Tópicos, já na matéria que ficou; marcações e questões, no tópico que ficou.
+  const comMateriaDoTopico = (topico: Topico): Topico => {
+    const materiaId = mapaMaterias.get(topico.materiaId)
+    return materiaId ? { ...topico, materiaId } : topico
+  }
+  const topicosLocais = local.topicos.map(comMateriaDoTopico)
+  const topicosOutros = outro.topicos.map(comMateriaDoTopico)
+  const topicos = unir<Topico>(topicosLocais, topicosOutros, cadastroMaisRecente)
+  const mapaTopicos = unificarTopicos(topicos, [topicosLocais, topicosOutros])
+  const topicosFinais = materiasFinais.flatMap((materia) =>
+    separarOrdens([...topicos.values()].filter((topico) => topico.materiaId === materia.id)),
+  )
+  const comTopicoFinal = <T extends Marcacao | Questoes>(linha: T): T => {
+    const topicoId = mapaTopicos.get(linha.topicoId ?? '')
+    return topicoId ? { ...linha, topicoId } : linha
+  }
+  const comMateriaDasQuestoes = (questoes: Questoes): Questoes => {
+    const comTopico = comTopicoFinal(questoes)
+    const materiaId =
+      topicos.get(comTopico.topicoId ?? '')?.materiaId ??
+      mapaMaterias.get(comTopico.materiaId) ??
+      comTopico.materiaId
+    return materiaId === comTopico.materiaId ? comTopico : { ...comTopico, materiaId }
+  }
+  const marcacoes = [
+    ...unir<Marcacao>(
+      local.marcacoes.map(comTopicoFinal),
+      outro.marcacoes.map(comTopicoFinal),
+      escolherRegistro,
+    ).values(),
+  ]
+  const questoes = [
+    ...unir<Questoes>(
+      local.questoes.map(comMateriaDasQuestoes),
+      outro.questoes.map(comMateriaDasQuestoes),
+      escolherRegistro,
+    ).values(),
+  ]
+
   // Planejamento e meta: os deste aparelho; vazios, vêm do outro (RN58).
   const aproveitar = (itens: DadosBackup['planejamento']) =>
     itens
@@ -250,6 +301,8 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
   const configuracoes = {
     ...local.configuracoes,
     metaMensalHoras: local.configuracoes.metaMensalHoras ?? outro.configuracoes.metaMensalHoras,
+    // A meta aceita para um mês acompanha a meta mensal (RN83).
+    metaDoMes: metaTrazida ? outro.configuracoes.metaDoMes : local.configuracoes.metaDoMes,
   }
 
   const dados: DadosBackup = {
@@ -257,6 +310,9 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
     materias: materiasFinais,
     planejamento,
     registros,
+    topicos: topicosFinais,
+    marcacoes,
+    questoes,
     configuracoes,
   }
   const unificados = [
@@ -270,6 +326,7 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
       resumo: {
         ...compararRegistros(local.registros, registros),
         ...compararCadastros(local, dados, mapaObjetivos, mapaMaterias),
+        ...compararAcompanhamento(local, dados, mapaTopicos),
         unificados,
         planejamentoTrazido: daqui.length === 0 && planejamento.length > 0,
         metaTrazida: metaTrazida && configuracoes.metaMensalHoras !== null,
@@ -337,6 +394,59 @@ function compararCadastros(
   return { objetivosNovos, materiasNovas, cadastrosAlterados }
 }
 
+function compararAcompanhamento(
+  local: DadosBackup,
+  dados: DadosBackup,
+  mapaTopicos: ReadonlyMap<string, string>,
+) {
+  let acompanhamentoAlterado = 0
+  const contarNovos = (
+    antes: readonly { id: string }[],
+    depois: readonly { id: string }[],
+  ): number => {
+    const anteriores = new Map(antes.map((linha) => [linha.id, linha]))
+    const substitutos = new Set(antes.map((linha) => mapaTopicos.get(linha.id)))
+    let novos = 0
+    for (const linha of depois) {
+      const anterior = anteriores.get(linha.id)
+      if (!anterior) novos += substitutos.has(linha.id) ? 0 : 1
+      else if (serializar(anterior) !== serializar(linha)) acompanhamentoAlterado++
+    }
+    return novos
+  }
+  const topicosNovos = contarNovos(local.topicos, dados.topicos)
+  const marcacoesNovas = contarNovos(local.marcacoes, dados.marcacoes)
+  const questoesNovas = contarNovos(local.questoes, dados.questoes)
+  return { topicosNovos, marcacoesNovas, questoesNovas, acompanhamentoAlterado }
+}
+
+/**
+ * Um arquivo do formato 1 não conhece os campos novos: eles chegam vazios da
+ * conversão, e não porque alguém os apagou. Valem os deste aparelho, achados
+ * pelo id ou pela sigla/código (RN98).
+ */
+export function manterCamposNovos(local: DadosBackup, outro: DadosBackup): DadosBackup {
+  const objetivos = new Map(
+    local.objetivos.flatMap((o) => [[o.id, o] as const, [chaveComparacao(o.sigla), o] as const]),
+  )
+  const materias = new Map(
+    local.materias.flatMap((m) => [[m.id, m] as const, [chaveComparacao(m.codigo), m] as const]),
+  )
+  return {
+    ...outro,
+    objetivos: outro.objetivos.map((o) => {
+      const daqui = objetivos.get(o.id) ?? objetivos.get(chaveComparacao(o.sigla))
+      if (!daqui) return o
+      const { dataProva, descontoPorErro, semanasRetaFinal } = daqui
+      return { ...o, dataProva, descontoPorErro, semanasRetaFinal }
+    }),
+    materias: outro.materias.map((m) => {
+      const daqui = materias.get(m.id) ?? materias.get(chaveComparacao(m.codigo))
+      return daqui ? { ...m, bloco: daqui.bloco } : m
+    }),
+  }
+}
+
 function mesmosDados(a: DadosBackup, b: DadosBackup): boolean {
   const iguais = (x: readonly object[], y: readonly object[]) => {
     if (x.length !== y.length) return false
@@ -348,6 +458,9 @@ function mesmosDados(a: DadosBackup, b: DadosBackup): boolean {
     iguais(a.materias, b.materias) &&
     iguais(a.planejamento, b.planejamento) &&
     iguais(a.registros, b.registros) &&
+    iguais(a.topicos, b.topicos) &&
+    iguais(a.marcacoes, b.marcacoes) &&
+    iguais(a.questoes, b.questoes) &&
     iguais([a.configuracoes], [b.configuracoes])
   )
 }

@@ -15,7 +15,12 @@ import {
   validarArquivoBackup,
   validarDados,
 } from '@/domain/backup'
-import { juntarDados, type ResultadoJuncao, type ResumoJuncao } from '@/domain/juncao'
+import {
+  juntarDados,
+  manterCamposNovos,
+  type ResultadoJuncao,
+  type ResumoJuncao,
+} from '@/domain/juncao'
 import { criptografiaDisponivel, MENSAGEM_SEM_CRIPTOGRAFIA } from '@/lib/criptografia'
 import { fusoValido } from '@/lib/fuso'
 import { SONS } from '@/lib/sons'
@@ -32,27 +37,58 @@ function garantirCriptografia(): void {
   if (!criptografiaDisponivel()) throw new ErroNegocio(MENSAGEM_SEM_CRIPTOGRAFIA)
 }
 
+/** Tabelas que entram no backup: todas, menos a sessão ativa (RN32). */
+function tabelasDoBackup(banco: BancoStudyManager) {
+  return [
+    banco.objetivos,
+    banco.materias,
+    banco.planejamento,
+    banco.registros,
+    banco.topicos,
+    banco.marcacoes,
+    banco.questoes,
+    banco.configuracoes,
+  ]
+}
+
 /**
  * Lê todas as tabelas do backup numa transação só (leitura consistente):
  * inclui objetivos e matérias arquivados e registros excluídos logicamente.
  * A sessão ativa fica de fora (RN32).
  */
 export async function lerDadosAtuais(banco: BancoStudyManager = db): Promise<DadosBackup> {
-  return banco.transaction(
-    'r',
-    [banco.objetivos, banco.materias, banco.planejamento, banco.registros, banco.configuracoes],
-    async () => {
-      const [objetivos, materias, planejamento, registros, configuracoes] = await Promise.all([
-        banco.objetivos.toArray(),
-        banco.materias.toArray(),
-        banco.planejamento.toArray(),
-        banco.registros.toArray(),
-        banco.configuracoes.get(ID_CONFIGURACOES),
-      ])
-      if (!configuracoes) throw new ErroNegocio('As configurações do app não foram encontradas.')
-      return { objetivos, materias, planejamento, registros, configuracoes }
-    },
-  )
+  return banco.transaction('r', tabelasDoBackup(banco), async () => {
+    const [
+      objetivos,
+      materias,
+      planejamento,
+      registros,
+      topicos,
+      marcacoes,
+      questoes,
+      configuracoes,
+    ] = await Promise.all([
+      banco.objetivos.toArray(),
+      banco.materias.toArray(),
+      banco.planejamento.toArray(),
+      banco.registros.toArray(),
+      banco.topicos.toArray(),
+      banco.marcacoes.toArray(),
+      banco.questoes.toArray(),
+      banco.configuracoes.get(ID_CONFIGURACOES),
+    ])
+    if (!configuracoes) throw new ErroNegocio('As configurações do app não foram encontradas.')
+    return {
+      objetivos,
+      materias,
+      planejamento,
+      registros,
+      topicos,
+      marcacoes,
+      questoes,
+      configuracoes,
+    }
+  })
 }
 
 /** Converte o resultado da validação em `ErroNegocio`, com a mensagem pronta. */
@@ -122,48 +158,41 @@ export async function restaurarBackup(
   dados: DadosBackup,
   banco: BancoStudyManager = db,
 ): Promise<void> {
-  await banco.transaction(
-    'rw',
-    [
-      banco.objetivos,
-      banco.materias,
-      banco.planejamento,
-      banco.registros,
-      banco.configuracoes,
-      banco.sessaoAtiva,
-    ],
-    async () => {
-      if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
-      await substituirTudo(dados, banco)
-    },
-  )
+  await banco.transaction('rw', [...tabelasDoBackup(banco), banco.sessaoAtiva], async () => {
+    if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
+    await substituirTudo(dados, banco)
+  })
 }
 
 /** Troca o conteúdo das tabelas. Só dentro de uma transação `rw`. */
 async function substituirTudo(dados: DadosBackup, banco: BancoStudyManager): Promise<void> {
-  await Promise.all([
-    banco.objetivos.clear(),
-    banco.materias.clear(),
-    banco.planejamento.clear(),
-    banco.registros.clear(),
-    banco.configuracoes.clear(),
-  ])
+  await Promise.all(tabelasDoBackup(banco).map((tabela) => tabela.clear()))
   await banco.objetivos.bulkAdd(dados.objetivos)
   await banco.materias.bulkAdd(dados.materias)
   await banco.planejamento.bulkAdd(dados.planejamento)
   await banco.registros.bulkAdd(dados.registros)
+  await banco.topicos.bulkAdd(dados.topicos)
+  await banco.marcacoes.bulkAdd(dados.marcacoes)
+  await banco.questoes.bulkAdd(dados.questoes)
   await banco.configuracoes.add(dados.configuracoes)
 }
+
+/** Backup já validado; a versão original diz se os campos novos existiam (RN98). */
+export type BackupParaJuntar = Pick<BackupValidado, 'dados' | 'schemaVersionOriginal'>
 
 /**
  * Junta com os dados atuais e confere o resultado inteiro, com as mesmas
  * regras de um backup (RN59). Não grava nada.
  */
 async function calcularJuncao(
-  outro: DadosBackup,
+  { dados: outro, schemaVersionOriginal }: BackupParaJuntar,
   banco: BancoStudyManager,
 ): Promise<ResultadoJuncao> {
-  const juncao = juntarDados(await lerDadosAtuais(banco), outro)
+  const atuais = await lerDadosAtuais(banco)
+  const juncao = juntarDados(
+    atuais,
+    schemaVersionOriginal === 1 ? manterCamposNovos(atuais, outro) : outro,
+  )
   if (!juncao.ok) throw new ErroNegocio(juncao.erro)
   const validos = validarDados(juncao.valor.dados, CONTEXTO)
   if (!validos.ok) {
@@ -176,7 +205,7 @@ async function calcularJuncao(
 
 /** O que a junção mudaria neste aparelho, para a confirmação (RN54). */
 export async function preverJuncao(
-  outro: DadosBackup,
+  outro: BackupParaJuntar,
   banco: BancoStudyManager = db,
 ): Promise<ResumoJuncao> {
   return (await calcularJuncao(outro, banco)).resumo
@@ -189,26 +218,15 @@ export async function preverJuncao(
  * e o total de registros.
  */
 export async function juntarBackup(
-  outro: DadosBackup,
+  outro: BackupParaJuntar,
   banco: BancoStudyManager = db,
 ): Promise<{ resumo: ResumoJuncao; totalRegistros: number }> {
-  return banco.transaction(
-    'rw',
-    [
-      banco.objetivos,
-      banco.materias,
-      banco.planejamento,
-      banco.registros,
-      banco.configuracoes,
-      banco.sessaoAtiva,
-    ],
-    async () => {
-      if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
-      const { dados, resumo } = await calcularJuncao(outro, banco)
-      if (!resumo.nadaMuda) await substituirTudo(dados, banco)
-      return { resumo, totalRegistros: dados.registros.length }
-    },
-  )
+  return banco.transaction('rw', [...tabelasDoBackup(banco), banco.sessaoAtiva], async () => {
+    if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
+    const { dados, resumo } = await calcularJuncao(outro, banco)
+    if (!resumo.nadaMuda) await substituirTudo(dados, banco)
+    return { resumo, totalRegistros: dados.registros.length }
+  })
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   type Direcao,
 } from '@/domain/cadastro'
 import { siglaEmUso } from '@/domain/codigo'
+import { CAMPOS_NOVOS_OBJETIVO } from '@/domain/migracao'
 
 export async function listarObjetivos(): Promise<Objetivo[]> {
   return db.objetivos.orderBy('ordem').toArray()
@@ -41,6 +42,7 @@ export async function criarObjetivo(dados: DadosObjetivo): Promise<Objetivo> {
       sigla,
       ordem: proximaOrdem(todos),
       ativo: true,
+      ...CAMPOS_NOVOS_OBJETIVO,
       criadoEm: agora,
       atualizadoEm: agora,
     }
