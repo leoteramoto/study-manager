@@ -214,6 +214,8 @@ function dadosValidos(): DadosBackup {
       ritmoEstudo: 'equilibrado',
       intervalosRevisaoDias: [1, 7, 30],
       metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
       schemaVersion: 2,
     },
   }
@@ -630,6 +632,8 @@ describe('formato 2 (Fase 10)', () => {
       ],
       [(d) => (d.configuracoes.intervalosRevisaoDias = [7, 1]), /ordem crescente/],
       [(d) => (d.configuracoes.metaDoMes = { mes: '2027-13', horas: 10 }), /metaDoMes\.mes/],
+      [(d) => (d.configuracoes.minutosPorDia = [60, 60]), /minutosPorDia/],
+      [(d) => (d.configuracoes.ajustesDia = [{ data: '2027-02-30', minutos: 0 }]), /data inválida/],
     ]
     for (const [alterar, mensagem] of casos) expect(await erroAoAlterar(alterar)).toMatch(mensagem)
   })

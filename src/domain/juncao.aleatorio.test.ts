@@ -46,6 +46,8 @@ function vazio(): DadosBackup {
       ritmoEstudo: 'equilibrado',
       intervalosRevisaoDias: [1, 7, 30],
       metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
       schemaVersion: 2,
     },
   }
