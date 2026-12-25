@@ -22,6 +22,7 @@ import {
 } from '@/db/sessaoRepositorio'
 import {
   decidirAoAssumir,
+  esquemaDuracaoMin,
   INTERVALO_HEARTBEAT_MS,
   INTERVALO_TICK_MS,
   tempoContadoMs,
@@ -30,7 +31,7 @@ import {
 } from '@/domain/cronometro'
 import { useComBackup } from '@/features/nuvem/useComBackup'
 import { FUSO_PADRAO } from '@/lib/fuso'
-import { gravarUltimaDuracao } from '@/lib/preferencias'
+import { gravarUltimaDuracao, lerUltimaDuracao } from '@/lib/preferencias'
 import { SOM_PADRAO } from '@/lib/sons'
 import { ContextoCronometro, type CausaPausa, type ValorCronometro } from './contextoCronometro'
 import { DialogoConfirmacao } from './DialogoConfirmacao'
@@ -80,6 +81,7 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
   const [recuperando, setRecuperando] = useState<string | null>(null)
   const [causaPausa, setCausaPausa] = useState<CausaPausa | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [minutosTexto, setMinutosTexto] = useState(() => String(lerUltimaDuracao()))
   /** A aba já decidiu o que fazer ao virar líder (abertura × sucessão). */
   const [pronta, setPronta] = useState(false)
 
@@ -272,6 +274,9 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
       limparErro: () => {
         setErro(null)
       },
+      minutosTexto,
+      definirMinutosTexto: setMinutosTexto,
+      minutos: esquemaDuracaoMin.safeParse(Number(minutosTexto)).data ?? null,
       iniciar: (id, duracaoMin) => {
         // Ainda dentro do clique: libera o autoplay do alerta de fim.
         destravarAudio(configuracoes?.somId ?? SOM_PADRAO)
@@ -295,7 +300,18 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
         return executar(() => confirmacao)
       },
     }
-  }, [sessao, materia, objetivo, agora, causaPausa, erro, configuracoes, executarEvento, comBackup])
+  }, [
+    sessao,
+    materia,
+    objetivo,
+    agora,
+    causaPausa,
+    erro,
+    minutosTexto,
+    configuracoes,
+    executarEvento,
+    comBackup,
+  ])
 
   const estado = sessao?.estado
 

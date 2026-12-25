@@ -114,6 +114,21 @@ test('fechar e reabrir a aba mostra a sessão interrompida', async ({ page }) =>
   await expect(linha.getByRole('cell').nth(4)).toHaveText('0h01')
 })
 
+test('o botão da lista inicia na hora e fica bloqueado durante a sessão', async ({ page }) => {
+  await prepararPlano(page)
+  await page.getByLabel('Minutos').fill('2')
+  const estudar = page.getByRole('button', { name: 'Estudar Matemática-PF agora' })
+  await estudar.click()
+  await expect(page.getByRole('table').getByText('Estudando')).toBeVisible()
+  await expect(estudar).toBeDisabled()
+  await avancar(page, 125_000)
+  const dialogo = page.getByRole('alertdialog', { name: 'Tempo concluído!' })
+  await expect(dialogo.getByText('2 min', { exact: true })).toHaveCount(2)
+  await dialogo.getByRole('button', { name: 'Confirmar' }).click()
+  await expect(dialogo).toBeHidden()
+  await expect(estudar).toBeEnabled()
+})
+
 test('trocar a matéria no meio do estudo grava tudo na nova matéria', async ({ page }) => {
   await prepararPlano(page)
   await page.getByRole('link', { name: 'Cadastro' }).first().click()

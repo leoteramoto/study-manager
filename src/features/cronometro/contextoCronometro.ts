@@ -18,6 +18,11 @@ export interface ValorCronometro {
   fuso: string
   erro: string | null
   limparErro: () => void
+  /** Texto do campo Minutos, usado pelo Iniciar e pelos botões da lista. */
+  minutosTexto: string
+  definirMinutosTexto: (texto: string) => void
+  /** Duração digitada, ou `null` se não for um inteiro de 1 a 480. */
+  minutos: number | null
   iniciar: (materiaId: string, duracaoMin: number) => Promise<boolean>
   /** Muda a matéria da sessão sem mexer no tempo (RN16). */
   trocarMateria: (materiaId: string) => Promise<boolean>

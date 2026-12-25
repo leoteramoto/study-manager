@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { DURACAO_MAXIMA_MIN, DURACAO_MINIMA_MIN, formatarRelogio } from '@/domain/cronometro'
 import { CLASSE_SELECT } from '@/lib/estilos'
-import { lerUltimaDuracao } from '@/lib/preferencias'
 import { cn } from '@/lib/utils'
 import { AvisoPausaAutomatica } from './AvisoPausaAutomatica'
 import { ConfirmarDescarte } from './ConfirmarDescarte'
@@ -34,6 +33,9 @@ export function CardCronometro({ materias }: Props) {
     tempoMs,
     erro,
     limparErro,
+    minutosTexto,
+    definirMinutosTexto,
+    minutos,
     iniciar,
     pausar,
     continuar,
@@ -43,7 +45,6 @@ export function CardCronometro({ materias }: Props) {
   const idMateria = useId()
   const idMinutos = useId()
   const [escolhida, setEscolhida] = useState('')
-  const [minutosTexto, setMinutosTexto] = useState(() => String(lerUltimaDuracao()))
   const [confirmandoDescarte, setConfirmandoDescarte] = useState(false)
 
   /** `inicioEm` da sessão cujo diálogo de troca está aberto: some com o fim dela. */
@@ -56,18 +57,14 @@ export function CardCronometro({ materias }: Props) {
   const corSelecionada = emSessao
     ? materia?.cor
     : materias.find((m) => m.materiaId === materiaId)?.cor
-  const minutos = Number(minutosTexto)
-  const minutosValidos =
-    Number.isInteger(minutos) && minutos >= DURACAO_MINIMA_MIN && minutos <= DURACAO_MAXIMA_MIN
   const planoVazio = materias.length === 0
   const duracaoMs = (sessao?.duracaoPlanejadaMin ?? 0) * 60_000
   const percentual = sessao ? Math.min(100, (tempoMs / duracaoMs) * 100) : 0
   const tempoExibido = sessao ? tempoMs : 0
 
-  async function iniciarEscolhida() {
-    // Depois de iniciar, limpa a escolha: a próxima sessão também começa sem matéria.
-    if (await iniciar(materiaId, minutos)) setEscolhida('')
-  }
+  // Com uma sessão (iniciada aqui ou pela lista), limpa a escolha: a próxima
+  // sessão também começa sem matéria.
+  if (emSessao && escolhida) setEscolhida('')
 
   return (
     <Card className="mb-6">
@@ -125,14 +122,14 @@ export function CardCronometro({ materias }: Props) {
               step={1}
               value={emSessao ? String(sessao?.duracaoPlanejadaMin ?? '') : minutosTexto}
               disabled={emSessao}
-              aria-invalid={!emSessao && !minutosValidos}
+              aria-invalid={!emSessao && minutos === null}
               onChange={(evento) => {
-                setMinutosTexto(evento.target.value)
+                definirMinutosTexto(evento.target.value)
               }}
             />
           </div>
         </div>
-        {!emSessao && !minutosValidos && (
+        {!emSessao && minutos === null && (
           <p className="text-sm text-destructive">Informe um número inteiro de 1 a 480 minutos.</p>
         )}
 
@@ -158,8 +155,10 @@ export function CardCronometro({ materias }: Props) {
         <div className="flex flex-wrap justify-center gap-2">
           {!emSessao && (
             <Button
-              disabled={planoVazio || !materiaId || !minutosValidos}
-              onClick={() => void iniciarEscolhida()}
+              disabled={planoVazio || !materiaId || minutos === null}
+              onClick={() => {
+                if (minutos !== null) void iniciar(materiaId, minutos)
+              }}
             >
               <PlayIcon />
               Iniciar
