@@ -31,6 +31,7 @@ async function linhasV1() {
           'metaDoMes',
           'minutosPorDia',
           'ajustesDia',
+          'blocoMinimoMin',
         ]),
         schemaVersion: 1,
       },

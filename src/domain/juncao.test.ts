@@ -94,6 +94,7 @@ function dados(parcial: Partial<DadosBackup> = {}, meta: number | null = 60): Da
       metaDoMes: null,
       minutosPorDia: null,
       ajustesDia: [],
+      blocoMinimoMin: 30,
       schemaVersion: 2,
     },
     ...parcial,
@@ -502,15 +503,18 @@ describe('tópicos, marcações e questões (RN98)', () => {
     const outro = dados()
     outro.configuracoes.minutosPorDia = [120, 0, 120, 0, 120, 0, 0]
     outro.configuracoes.ajustesDia = [{ data: '2027-02-10', minutos: 0 }]
+    outro.configuracoes.blocoMinimoMin = 45
     expect(juntar(dados(), outro).dados.configuracoes).toMatchObject({
       minutosPorDia: [120, 0, 120, 0, 120, 0, 0],
       ajustesDia: [{ data: '2027-02-10', minutos: 0 }],
+      blocoMinimoMin: 45,
     })
     const local = dados()
     local.configuracoes.minutosPorDia = [60, 0, 0, 0, 0, 0, 0]
     expect(juntar(local, outro).dados.configuracoes).toMatchObject({
       minutosPorDia: [60, 0, 0, 0, 0, 0, 0],
       ajustesDia: [],
+      blocoMinimoMin: 30,
     })
   })
 

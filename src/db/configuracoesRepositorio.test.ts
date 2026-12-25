@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { db, SCHEMA_VERSION } from './banco'
 import {
   ajustarDia,
+  definirBlocoMinimo,
   criarConfiguracoesPadrao,
   definirFuso,
   definirMinutosPorDia,
@@ -64,12 +65,14 @@ describe('configurações padrão', () => {
       metaDoMes: null,
       minutosPorDia: null,
       ajustesDia: [],
+      blocoMinimoMin: 30,
       schemaVersion: SCHEMA_VERSION,
     })
   })
 
   it('completa os campos que faltam sem trocar os que existem', async () => {
-    const { minutosPorDia, ajustesDia, ...antigas } = criarConfiguracoesPadrao('America/Manaus')
+    const { minutosPorDia, ajustesDia, blocoMinimoMin, ...antigas } =
+      criarConfiguracoesPadrao('America/Manaus')
     await db.configuracoes.add({ ...antigas, volume: 0.2 } as Configuracoes)
     expect(await garantirConfiguracoesPadrao()).toBe(false)
     expect(await obterConfiguracoes()).toEqual({
@@ -77,7 +80,15 @@ describe('configurações padrão', () => {
       volume: 0.2,
       minutosPorDia,
       ajustesDia,
+      blocoMinimoMin,
     })
+  })
+
+  it('grava o bloco mínimo do calendário (RN102)', async () => {
+    await garantirConfiguracoesPadrao()
+    await definirBlocoMinimo(25)
+    expect((await obterConfiguracoes())?.blocoMinimoMin).toBe(25)
+    await expect(definirBlocoMinimo(10)).rejects.toThrow('de 15 a 60 minutos')
   })
 
   it('grava as horas de estudo e os dias ajustados (RN99, RN100)', async () => {

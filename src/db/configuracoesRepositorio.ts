@@ -3,7 +3,13 @@ import { db, SCHEMA_VERSION } from './banco'
 import { ErroNegocio, validarOuFalhar } from './erros'
 import type { Configuracoes, RitmoEstudo } from './tipos'
 import { esquemaMetaMensal } from '@/domain/calculos'
-import { comAjuste, esquemaAjuste, esquemaMinutosPorDia } from '@/domain/disponibilidade'
+import {
+  comAjuste,
+  BLOCO_MINIMO_PADRAO,
+  esquemaAjuste,
+  esquemaBlocoMinimo,
+  esquemaMinutosPorDia,
+} from '@/domain/disponibilidade'
 import { INTERVALOS_PADRAO, RITMO_PADRAO } from '@/domain/migracao'
 import { dataNoFuso } from '@/domain/tempo'
 import { esquemaIntervalos } from '@/domain/topicos'
@@ -27,6 +33,7 @@ export function criarConfiguracoesPadrao(fusoHorario = detectarFusoNavegador()):
     metaDoMes: null,
     minutosPorDia: null,
     ajustesDia: [],
+    blocoMinimoMin: BLOCO_MINIMO_PADRAO,
     schemaVersion: SCHEMA_VERSION,
   }
 }
@@ -86,6 +93,12 @@ export async function definirMetaMensal(horas: number): Promise<void> {
 export async function definirMinutosPorDia(minutos: number[] | null): Promise<void> {
   const minutosPorDia = minutos === null ? null : validarOuFalhar(esquemaMinutosPorDia, minutos)
   await db.configuracoes.update(ID_CONFIGURACOES, { minutosPorDia })
+}
+
+/** Menor tempo de uma matéria num dia do calendário (RN102). */
+export async function definirBlocoMinimo(minutos: number): Promise<void> {
+  const blocoMinimoMin = validarOuFalhar(esquemaBlocoMinimo, minutos)
+  await db.configuracoes.update(ID_CONFIGURACOES, { blocoMinimoMin })
 }
 
 /** Horas de um dia só, 0 para folga ou `null` para voltar ao padrão (RN100). */

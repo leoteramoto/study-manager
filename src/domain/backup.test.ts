@@ -216,6 +216,7 @@ function dadosValidos(): DadosBackup {
       metaDoMes: null,
       minutosPorDia: null,
       ajustesDia: [],
+      blocoMinimoMin: 30,
       schemaVersion: 2,
     },
   }
@@ -634,6 +635,7 @@ describe('formato 2 (Fase 10)', () => {
       [(d) => (d.configuracoes.metaDoMes = { mes: '2027-13', horas: 10 }), /metaDoMes\.mes/],
       [(d) => (d.configuracoes.minutosPorDia = [60, 60]), /minutosPorDia/],
       [(d) => (d.configuracoes.ajustesDia = [{ data: '2027-02-30', minutos: 0 }]), /data inválida/],
+      [(d) => (d.configuracoes.blocoMinimoMin = 12), /de 15 a 60 minutos/],
     ]
     for (const [alterar, mensagem] of casos) expect(await erroAoAlterar(alterar)).toMatch(mensagem)
   })

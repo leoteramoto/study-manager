@@ -135,5 +135,7 @@ export interface Configuracoes {
   minutosPorDia: number[] | null
   /** Dias com horas próprias, em ordem; 0 = folga (RN100). */
   ajustesDia: AjusteDia[]
+  /** Menor tempo de uma matéria num dia do calendário (RN102). */
+  blocoMinimoMin: number
   schemaVersion: number
 }
