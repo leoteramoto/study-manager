@@ -163,8 +163,8 @@ describe('meta, percentual e restante', () => {
 
 describe('montarLinhasPlanejamento', () => {
   const objetivos = [
-    { id: 'cf', ordem: 2 },
-    { id: 'pf', ordem: 1 },
+    { id: 'cf', sigla: 'CF', ordem: 2 },
+    { id: 'pf', sigla: 'PF', ordem: 1 },
   ]
   const materia = (id: string, objetivoId: string, ordem: number) => ({
     id,
@@ -236,7 +236,7 @@ describe('montarLinhasPlanejamento', () => {
         { materiaId: 'dir', peso: 1 },
         { materiaId: 'inexistente', peso: 3 },
       ],
-      objetivos: [{ id: 'pf', ordem: 1 }],
+      objetivos: [{ id: 'pf', sigla: 'PF', ordem: 1 }],
       materias: [...materias, materia('orfa', 'sumiu', 1)],
     })
     expect(linhas.map((l) => l.materiaId)).toEqual(['dir'])

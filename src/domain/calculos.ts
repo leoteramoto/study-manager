@@ -82,6 +82,7 @@ export interface MateriaParaCalculo {
 
 export interface ObjetivoParaCalculo {
   id: string
+  sigla: string
   ordem: number
 }
 
@@ -155,6 +156,8 @@ export interface LinhaPlanejamento {
   objetivoId: string
   codigo: string
   nome: string
+  /** Sigla do objetivo, mostrada ao lado do nome. */
+  sigla: string
   cor: string
   peso: number
   estudadoSeg: number
@@ -185,17 +188,17 @@ export function montarLinhasPlanejamento({
   metaMensalHoras,
 }: EntradaLinhas): LinhaPlanejamento[] {
   const materiaPorId = new Map(materias.map((m) => [m.id, m]))
-  const ordemObjetivo = new Map(objetivos.map((o) => [o.id, o.ordem]))
+  const objetivoPorId = new Map(objetivos.map((o) => [o.id, o]))
   const itens = planejamento.flatMap((item) => {
     const materia = materiaPorId.get(item.materiaId)
-    const ordem = materia ? ordemObjetivo.get(materia.objetivoId) : undefined
-    return materia && ordem !== undefined ? [{ item, materia, ordemObjetivo: ordem }] : []
+    const objetivo = materia ? objetivoPorId.get(materia.objetivoId) : undefined
+    return materia && objetivo ? [{ item, materia, objetivo }] : []
   })
   const somaPesos = itens.reduce((soma, { item }) => soma + item.peso, 0)
 
   return itens
-    .sort((a, b) => a.ordemObjetivo - b.ordemObjetivo || a.materia.ordem - b.materia.ordem)
-    .map(({ item, materia }) => {
+    .sort((a, b) => a.objetivo.ordem - b.objetivo.ordem || a.materia.ordem - b.materia.ordem)
+    .map(({ item, materia, objetivo }) => {
       const estudadoSeg = segundosPorMateria.get(materia.id) ?? 0
       const metaSeg =
         metaMensalHoras === null || somaPesos <= 0
@@ -207,6 +210,7 @@ export function montarLinhasPlanejamento({
         objetivoId: materia.objetivoId,
         codigo: materia.codigo,
         nome: materia.nome,
+        sigla: objetivo.sigla,
         cor: materia.cor,
         peso: item.peso,
         estudadoSeg,

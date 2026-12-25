@@ -205,7 +205,7 @@ describe('Principal e Estatísticas somam os mesmos registros', () => {
         { materiaId: 'mat-cf', peso: 1 },
       ],
       materias: materias.map((m, i) => ({ ...m, objetivoId: 'o', nome: m.codigo, ordem: i })),
-      objetivos: [{ id: 'o', ordem: 0 }],
+      objetivos: [{ id: 'o', sigla: 'PF', ordem: 0 }],
       segundosPorMateria: soma.porMateria,
       metaMensalHoras: 10,
     })

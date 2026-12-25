@@ -197,6 +197,7 @@ Pode fazer **sem perguntar**:
 - **Tabela do Planejamento:** tempo estudado em horas (`0h50`), como as outras colunas; a matéria da sessão ativa fica destacada ("Estudando", "Pausado", "A confirmar").
 - **Trocar a matéria da sessão (RN16 mudou):** em andamento ou pausada, `trocarMateria` muda só o `materiaId`; a sessão inteira é gravada na nova matéria, num registro só, com o objetivo dela. O evento não depende do relógio e não passa pela verificação de suspensão. Bloqueado na confirmação. Não muda o formato dos dados.
 - **Botão ▶ na lista:** inicia na hora com os minutos do campo do cronômetro (o texto do campo fica no `ProvedorCronometro`, para os dois usarem o mesmo valor). Bloqueado com qualquer sessão, inclusive pausada ou a confirmar, e com minutos inválidos. O nome acessível é "Estudar X agora".
+- **Visual da lista do Planejamento:** a matéria vem primeiro (▶, cor, nome e a sigla do objetivo em tamanho menor), sem a coluna Código; a % tem uma barra na cor da matéria, limitada a 100%; "Meta atingida" fica ao lado do nome. O layout depende da largura do card (`@container`, 48rem): abaixo disso, cada matéria vira um bloco; os `role` explícitos mantêm a semântica de tabela.
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.

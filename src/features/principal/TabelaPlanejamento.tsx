@@ -9,10 +9,9 @@ interface Props {
 }
 
 const COLUNAS = [
+  { titulo: 'Matéria', direita: false },
   { titulo: '% Concluída', direita: false },
   { titulo: 'Peso', direita: false },
-  { titulo: 'Código', direita: false },
-  { titulo: 'Matéria', direita: false },
   { titulo: 'Tempo estudado', direita: true },
   { titulo: 'Meta da matéria', direita: true },
   { titulo: 'Tempo restante', direita: true },
@@ -32,15 +31,17 @@ export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+    <div className="@container overflow-x-auto">
+      {/* `role` explícito: no bloco, o `display` muda e o navegador perderia a semântica. */}
+      <table role="table" className="block w-full text-sm @3xl:table">
         <caption className="sr-only">Matérias do planejamento do mês</caption>
-        <thead>
-          <tr className="border-b text-left text-muted-foreground">
+        <thead role="rowgroup" className="hidden @3xl:table-header-group">
+          <tr role="row" className="border-b text-left text-muted-foreground">
             {COLUNAS.map(({ titulo, direita }) => (
               <th
                 key={titulo}
                 scope="col"
+                role="columnheader"
                 className={`px-3 py-2 font-medium whitespace-nowrap ${direita ? 'text-right' : ''}`}
               >
                 {titulo}
@@ -48,7 +49,7 @@ export function TabelaPlanejamento({ linhas, onSalvarPeso, onRemover }: Props) {
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup" className="block @3xl:table-row-group">
           {linhas.map((linha) => (
             <LinhaPlanejamento
               key={linha.materiaId}

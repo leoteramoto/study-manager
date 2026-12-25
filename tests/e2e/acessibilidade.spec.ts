@@ -119,4 +119,15 @@ test('em 360 px, nenhuma tela tem rolagem horizontal da página (as tabelas rola
     }))
     expect(larguras.pagina, `rolagem horizontal em ${titulo}`).toBeLessThanOrEqual(larguras.janela)
   }
+
+  // No Planejamento cada matéria vira um bloco: nem a tabela rola na horizontal.
+  await page.goto('./#/')
+  const tabela = page.getByRole('table', { name: 'Matérias do planejamento do mês' })
+  await expect(tabela.getByRole('row').filter({ hasText: 'Matemática PF' })).toBeVisible()
+  const sobra = await tabela.evaluate((t) => {
+    const caixa = t.parentElement ?? t
+    return caixa.scrollWidth - caixa.clientWidth
+  })
+  expect(sobra, 'rolagem horizontal da lista do Planejamento').toBeLessThanOrEqual(0)
+  await semViolacoes(page, 'Principal em 360 px')
 })
