@@ -346,7 +346,7 @@ Sem o Drive, use **Exportar backup** em um e **Backup → Juntar com um backup**
 
 - Nenhum registro se perde, e juntar de novo não duplica nada. Um registro excluído em um aparelho sai do outro também.
 - Se algo foi editado nos dois, vale a alteração mais recente. O mesmo objetivo ou matéria criado nos dois vira um só.
-- A meta, as matérias do mês e as horas do calendário continuam as deste aparelho; a meta e as matérias, se estiverem vazias, vêm do backup. Fuso, som e notificações nunca mudam.
+- A meta, as matérias do mês e as horas do calendário continuam as deste aparelho; o que estiver vazio vem do backup. Fuso, som e notificações nunca mudam.
 - Um estudo lançado à mão nos dois aparelhos conta duas vezes: exclua um deles.
 - **Para desfazer:** restaure a cópia `study-manager-antes-da-juncao-….json` baixada no passo 4.
 
