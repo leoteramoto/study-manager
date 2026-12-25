@@ -46,9 +46,8 @@ export function CardCronometro({ materias }: Props) {
   const [confirmandoDescarte, setConfirmandoDescarte] = useState(false)
 
   const emSessao = Boolean(sessao)
-  const materiaId = materias.some((m) => m.materiaId === escolhida)
-    ? escolhida
-    : (materias[0]?.materiaId ?? '')
+  // Nunca escolhe uma matéria sozinho: sem escolha válida, fica vazio e o Iniciar, desabilitado.
+  const materiaId = materias.some((m) => m.materiaId === escolhida) ? escolhida : ''
   const corSelecionada = emSessao
     ? materia?.cor
     : materias.find((m) => m.materiaId === materiaId)?.cor
@@ -59,6 +58,11 @@ export function CardCronometro({ materias }: Props) {
   const duracaoMs = (sessao?.duracaoPlanejadaMin ?? 0) * 60_000
   const percentual = sessao ? Math.min(100, (tempoMs / duracaoMs) * 100) : 0
   const tempoExibido = sessao ? tempoMs : 0
+
+  async function iniciarEscolhida() {
+    // Depois de iniciar, limpa a escolha: a próxima sessão também começa sem matéria.
+    if (await iniciar(materiaId, minutos)) setEscolhida('')
+  }
 
   return (
     <Card className="mb-6">
@@ -93,6 +97,7 @@ export function CardCronometro({ materias }: Props) {
                   setEscolhida(evento.target.value)
                 }}
               >
+                <option value="">Escolha a matéria</option>
                 {emSessao && materia && !materias.some((m) => m.materiaId === materia.id) && (
                   <option value={materia.id}>{materia.codigo}</option>
                 )}
@@ -149,7 +154,7 @@ export function CardCronometro({ materias }: Props) {
           {!emSessao && (
             <Button
               disabled={planoVazio || !materiaId || !minutosValidos}
-              onClick={() => void iniciar(materiaId, minutos)}
+              onClick={() => void iniciarEscolhida()}
             >
               <PlayIcon />
               Iniciar
