@@ -427,11 +427,16 @@ function compararAcompanhamento(
 }
 
 /**
- * Um arquivo do formato 1 não conhece os campos novos: eles chegam vazios da
- * conversão, e não porque alguém os apagou. Valem os deste aparelho, achados
- * pelo id ou pela sigla/código (RN98).
+ * Um arquivo de formato anterior não conhece os campos novos: eles chegam
+ * vazios da conversão, e não porque alguém os apagou. Valem os deste aparelho,
+ * achados pelo id ou pela sigla/código (RN98).
  */
-export function manterCamposNovos(local: DadosBackup, outro: DadosBackup): DadosBackup {
+export function manterCamposNovos(
+  local: DadosBackup,
+  outro: DadosBackup,
+  formato: number,
+): DadosBackup {
+  if (formato >= 3) return outro
   const objetivos = new Map(
     local.objetivos.flatMap((o) => [[o.id, o] as const, [chaveComparacao(o.sigla), o] as const]),
   )
@@ -442,13 +447,15 @@ export function manterCamposNovos(local: DadosBackup, outro: DadosBackup): Dados
     ...outro,
     objetivos: outro.objetivos.map((o) => {
       const daqui = objetivos.get(o.id) ?? objetivos.get(chaveComparacao(o.sigla))
-      if (!daqui) return o
+      if (!daqui || formato > 1) return o
       const { dataProva, descontoPorErro, semanasRetaFinal } = daqui
       return { ...o, dataProva, descontoPorErro, semanasRetaFinal }
     }),
     materias: outro.materias.map((m) => {
       const daqui = materias.get(m.id) ?? materias.get(chaveComparacao(m.codigo))
-      return daqui ? { ...m, bloco: daqui.bloco } : m
+      if (!daqui) return m
+      const { bloco, questoesEdital, pesoEdital } = daqui
+      return { ...m, ...(formato === 1 ? { bloco } : {}), questoesEdital, pesoEdital }
     }),
   }
 }

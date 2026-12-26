@@ -38,9 +38,9 @@ describe('inicializarBanco', () => {
 describe('falha de versão (RN36)', () => {
   it('recusa abrir um banco gravado por versão mais nova, sem apagar nada', async () => {
     db.close()
-    // Simula o banco de uma versão futura do app (versão 2 do Dexie = 20 no IndexedDB).
+    // Simula o banco de uma versão futura do app (versão 4 do Dexie = 40 no IndexedDB).
     await new Promise<void>((resolver, rejeitar) => {
-      const pedido = indexedDB.open(NOME_BANCO, 20)
+      const pedido = indexedDB.open(NOME_BANCO, 40)
       pedido.onupgradeneeded = () => {
         pedido.result.createObjectStore('objetivos', { keyPath: 'id' })
       }

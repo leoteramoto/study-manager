@@ -20,7 +20,7 @@ import {
   normalizarSigla,
   validarSigla,
 } from './codigo'
-import { CAMPOS_NOVOS_OBJETIVO } from './migracao'
+import { CAMPOS_EDITAL_MATERIA, CAMPOS_NOVOS_OBJETIVO } from './migracao'
 import { dataValida } from './tempo'
 import { LIMITES_TOPICO, PRIORIDADES } from './topicos'
 
@@ -307,6 +307,7 @@ export function planejarImportacao(
         codigo: gerarCodigo(doArquivo.nome, objetivo.sigla),
         descricao: doArquivo.descricao,
         bloco: doArquivo.bloco,
+        ...CAMPOS_EDITAL_MATERIA,
         cor: corPadrao(total++),
         ordem: proxima++,
         ativo: true,

@@ -120,7 +120,7 @@ test('RN97: pede a cópia antes de converter e mantém os dados', async ({ page,
   const linha = page.getByRole('row').filter({ hasText: 'Português ANPD' })
   await expect(linha).toContainText('1h30')
   await expect(linha).toContainText('10h00')
-  expect(await versaoDoBanco(page)).toBe(20)
+  expect(await versaoDoBanco(page)).toBe(30)
   await expect(outra.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
 
   // Na próxima abertura, o app abre direto.

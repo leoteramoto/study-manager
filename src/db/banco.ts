@@ -1,6 +1,12 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import { VERSAO_SCHEMA } from '@/domain/backup'
-import { converterConfiguracoes, converterMateria, converterObjetivo } from '@/domain/migracao'
+import {
+  converterConfiguracoes,
+  converterConfiguracoesV2,
+  converterMateria,
+  converterMateriaV2,
+  converterObjetivo,
+} from '@/domain/migracao'
 import type {
   Configuracoes,
   ItemPlanejamento,
@@ -29,6 +35,19 @@ export type BancoStudyManager = Dexie & {
   questoes: EntityTable<Questoes, 'id'>
 }
 
+async function converterTabela(
+  transacao: Transaction,
+  tabela: string,
+  converter: (linha: object) => object,
+): Promise<void> {
+  await transacao
+    .table<object>(tabela)
+    .toCollection()
+    .modify((linha) => {
+      Object.assign(linha, converter(linha))
+    })
+}
+
 /**
  * Cria uma conexão com o banco. O app usa uma só (`db`); os testes abrem uma
  * segunda para simular outra aba.
@@ -55,16 +74,17 @@ export function criarBanco(nome = NOME_BANCO): BancoStudyManager {
       questoes: 'id, materiaId, topicoId, data',
     })
     .upgrade(async (transacao) => {
-      const converter = (tabela: string, converterLinha: (linha: object) => object) =>
-        transacao
-          .table<object>(tabela)
-          .toCollection()
-          .modify((linha) => {
-            Object.assign(linha, converterLinha(linha))
-          })
-      await converter('objetivos', converterObjetivo)
-      await converter('materias', converterMateria)
-      await converter('configuracoes', converterConfiguracoes)
+      await converterTabela(transacao, 'objetivos', converterObjetivo)
+      await converterTabela(transacao, 'materias', converterMateria)
+      await converterTabela(transacao, 'configuracoes', converterConfiguracoes)
+    })
+  // Versão 3: questões e peso do edital em cada matéria (RN113). Nenhum índice novo.
+  banco
+    .version(3)
+    .stores({})
+    .upgrade(async (transacao) => {
+      await converterTabela(transacao, 'materias', converterMateriaV2)
+      await converterTabela(transacao, 'configuracoes', converterConfiguracoesV2)
     })
   return banco
 }

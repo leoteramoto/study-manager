@@ -42,6 +42,8 @@ function materia(parcial: Partial<Materia> = {}): Materia {
     codigo: `${nome}-PF`,
     descricao: null,
     bloco: null,
+    questoesEdital: null,
+    pesoEdital: null,
     cor: '#4f46e5',
     ordem: 1,
     ativo: true,
@@ -95,7 +97,7 @@ function dados(parcial: Partial<DadosBackup> = {}, meta: number | null = 60): Da
       minutosPorDia: null,
       ajustesDia: [],
       blocoMinimoMin: 30,
-      schemaVersion: 2,
+      schemaVersion: 3,
     },
     ...parcial,
   }

@@ -180,7 +180,7 @@ The code shown in the history is always the subject's **current** code, resolved
 | minutosPorDia | number[7] \| null | null: no calendar. Minutes of study, Monday to Sunday (RN99) |
 | ajustesDia | `{ data: 'YYYY-MM-DD', minutos: number }[]` | `[]`; one per date, in date order; 0 = day off (RN100) |
 | blocoMinimoMin | number | 30; 15 to 60, in steps of 5 (RN102) |
-| schemaVersion | number | 2 |
+| schemaVersion | number | 3 |
 
 Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from version 1.
 
@@ -608,8 +608,8 @@ JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, s
 - **RN96:** a topic with the same id that moved to another subject moves with its questions. Study records stay.
 
 ### Format, update and joining
-- **RN97 (update):** when the app finds data in format 1, it converts nothing until the user downloads a copy in format 1 (or explicitly goes on without it, if the copy fails). The conversion is a single transaction; other open tabs reload afterwards. An empty database is converted without asking.
-- **RN98 (joining):** topics follow RN56 and marks and questions follow RN55. Topics with an equivalent id, or created on each device in the same subject with the same title, become one, keeping the marks and questions of both. Joining a format 1 file keeps the new fields of this device. Pace, intervals and other settings are always this device's; the study hours and adjusted days too, except when this device has no hours: then both come from the backup; the adjusted target follows the monthly target.
+- **RN97 (update):** when the app finds data in format 1, it converts nothing until the user downloads a copy in format 1 (or explicitly goes on without it, if the copy fails). The same applies to format 2, whose copy also has topics, marks and questions. The conversion is a single transaction; other open tabs reload afterwards. An empty database is converted without asking.
+- **RN98 (joining):** topics follow RN56 and marks and questions follow RN55. Topics with an equivalent id, or created on each device in the same subject with the same title, become one, keeping the marks and questions of both. Joining a file of an earlier format keeps the fields it does not know from this device. Pace, intervals and other settings are always this device's; the study hours and adjusted days too, except when this device has no hours: then both come from the backup; the adjusted target follows the monthly target.
 
 ### Requirements
 - **RF13 – Exam data and topics:** RN62 to RN67. **RF14 – Exam file:** RN89 to RN96. **RF15 – Reviews:** RN68 to RN70. **RF16 – Weekly plan, pace, suggestion and projection:** RN71 to RN85. **RF17 – Questions:** RN86 to RN88. **RF18 – Calendar and first steps:** RN99 to RN107.

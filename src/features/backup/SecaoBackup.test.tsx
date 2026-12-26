@@ -49,7 +49,7 @@ describe('SecaoBackup: exportar (RN32)', () => {
     })
     const [nome, conteudo] = vi.mocked(baixarArquivo).mock.calls[0] ?? []
     expect(nome).toMatch(/^study-manager-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
-    expect(JSON.parse(conteudo ?? '')).toMatchObject({ app: 'study-manager', schemaVersion: 2 })
+    expect(JSON.parse(conteudo ?? '')).toMatchObject({ app: 'study-manager', schemaVersion: 3 })
     await waitFor(async () => {
       expect((await obterConfiguracoes())?.ultimoBackupEm).not.toBeNull()
     })

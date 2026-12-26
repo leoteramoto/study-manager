@@ -1,5 +1,5 @@
-// Conversão dos dados do formato 1 para o 2 (Fase 10, RN97). Funções puras,
-// usadas pelo banco (upgrade do Dexie) e pela leitura de backups antigos.
+// Conversão dos dados do formato 1 para o 2 (Fase 10) e do 2 para o 3 (cadastro
+// pelo edital, RN97). Funções puras, usadas pelo banco (upgrade do Dexie) e pela leitura de backups antigos.
 //
 // Os valores novos vêm antes dos campos da linha: nada do que já existe é
 // trocado, e um arquivo adulterado continua sendo recusado na validação.
@@ -15,6 +15,8 @@ export const CAMPOS_NOVOS_OBJETIVO = {
   semanasRetaFinal: null,
 } as const
 export const CAMPOS_NOVOS_MATERIA = { bloco: null } as const
+/** Formato 3: o que o edital diz da matéria (RN113). */
+export const CAMPOS_EDITAL_MATERIA = { questoesEdital: null, pesoEdital: null } as const
 
 export function converterObjetivo(linha: object): object {
   return { ...CAMPOS_NOVOS_OBJETIVO, ...linha }
@@ -35,6 +37,16 @@ export function converterConfiguracoes(linha: object): object {
     ...linha,
     schemaVersion: 2,
   }
+}
+
+/** Formato 2 → 3. */
+export function converterMateriaV2(linha: object): object {
+  return { ...CAMPOS_EDITAL_MATERIA, ...linha }
+}
+
+/** Formato 2 → 3: nenhuma configuração nova. */
+export function converterConfiguracoesV2(linha: object): object {
+  return { ...linha, schemaVersion: 3 }
 }
 
 function ehObjeto(valor: unknown): valor is object {
@@ -59,6 +71,19 @@ export function converterDadosV1(dados: unknown): unknown {
     materias: converterLista(origem.materias, converterMateria),
     configuracoes: ehObjeto(origem.configuracoes)
       ? converterConfiguracoes(origem.configuracoes)
+      : origem.configuracoes,
+  }
+}
+
+/** `dados` de um backup do formato 2. */
+export function converterDadosV2(dados: unknown): unknown {
+  if (!ehObjeto(dados)) return dados
+  const origem = dados as Record<string, unknown>
+  return {
+    ...origem,
+    materias: converterLista(origem.materias, converterMateriaV2),
+    configuracoes: ehObjeto(origem.configuracoes)
+      ? converterConfiguracoesV2(origem.configuracoes)
       : origem.configuracoes,
   }
 }
