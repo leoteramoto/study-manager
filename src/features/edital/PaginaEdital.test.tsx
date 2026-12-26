@@ -87,7 +87,7 @@ describe('cadastrar pelo edital', () => {
     const lista = screen.getByRole('list', { name: 'Matérias do edital' })
     expect(within(lista).getAllByRole('checkbox')).toHaveLength(2)
     expect(screen.queryByText('Arquivologia')).not.toBeInTheDocument()
-    expect(screen.getByText(/2 matérias e 4 tópicos/)).toBeInTheDocument()
+    expect(screen.getByText(/2 matérias e 5 tópicos/)).toBeInTheDocument()
 
     // Questões mudam o peso.
     const [questoes] = within(lista).getAllByLabelText('Questões') as [HTMLElement]
