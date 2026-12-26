@@ -7,6 +7,7 @@ import { gerarCopiaSeguranca } from '@/db/backupRepositorio'
 import { importarEdital } from '@/db/editalRepositorio'
 import { mensagemDeErro } from '@/db/erros'
 import type { AnaliseEdital, Edital } from '@/domain/edital'
+import { SEMELHANCA_MINIMA, semelhancaNomes } from '@/domain/leitorEdital/nomes'
 import { formatarDataCurta } from '@/domain/tempo'
 import { useComBackup } from '@/features/nuvem/useComBackup'
 import { baixarArquivo } from '@/lib/download'
@@ -18,7 +19,11 @@ import { ResultadoEdital } from './ResultadoEdital'
 interface Props {
   edital: Edital
   analise: AnaliseEdital
+  /** Edital lido do PDF: os tópicos são reconhecidos pelo título (RN113). */
+  casarPorTitulo?: boolean
   onFechar: () => void
+  /** Fechou depois de importar; sem ele, vale `onFechar`. */
+  onConcluir?: () => void
 }
 
 /** Mudanças de data e desconto que o usuário pode aceitar ou não (RN90). */
@@ -43,12 +48,19 @@ function mudancasDoConcurso({ objetivo: doArquivo }: Edital, { objetivo }: Anali
 }
 
 /** Conferência da importação: nada é gravado antes de "Importar" (RN89 a RN91). */
-export function DialogoEdital({ edital, analise, onFechar }: Props) {
+export function DialogoEdital({
+  edital,
+  analise,
+  casarPorTitulo = false,
+  onFechar,
+  onConcluir = onFechar,
+}: Props) {
   const id = useId()
   const comBackup = useComBackup()
   const [ligacoes, setLigacoes] = useState<Record<number, string>>({})
   const [aceitar, setAceitar] = useState(true)
   const [estudar, setEstudar] = useState(true)
+  const [usarPesos, setUsarPesos] = useState(true)
   const [copia, setCopia] = useState<'pendente' | 'gerando' | 'baixada'>('pendente')
   const [erroCopia, setErroCopia] = useState<string | null>(null)
   const [resultado, setResultado] = useState<Awaited<ReturnType<typeof importarEdital>> | null>(
@@ -56,7 +68,7 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
   )
 
   if (resultado)
-    return <ResultadoEdital resultado={resultado} noMes={estudar} onFechar={onFechar} />
+    return <ResultadoEdital resultado={resultado} noMes={estudar} onFechar={onConcluir} />
 
   const { objetivo, temTopicos, correspondencias, livres } = analise
   const mudancas = mudancasDoConcurso(edital, analise)
@@ -65,6 +77,12 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
     correspondencias[indice] ? [] : [{ materia, indice }],
   )
   const ligadas = Object.values(ligacoes)
+  // Só há peso para trocar quando alguma matéria do edital já existe aqui.
+  const temPesos = edital.materias.some(
+    (materia, indice) => materia.peso !== null && (correspondencias[indice] ?? ligacoes[indice]),
+  )
+  const parecida = (nome: string) =>
+    livres.find((livre) => semelhancaNomes(livre.nome, nome) >= SEMELHANCA_MINIMA)
 
   async function baixarCopia() {
     setErroCopia(null)
@@ -94,8 +112,9 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
           const escolhas = {
             ligacoes: Object.fromEntries(Object.entries(ligacoes).filter(([, valor]) => valor)),
             aceitarDadosDoConcurso: aceitar,
+            casarPorTitulo,
           }
-          setResultado(await importarEdital(edital, escolhas, estudar))
+          setResultado(await importarEdital(edital, escolhas, estudar, temPesos && usarPesos))
           return false // o resultado toma o lugar do formulário
         })
       }
@@ -145,6 +164,11 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
           {semPar.map(({ materia, indice }) => (
             <div key={materia.nome} className="grid gap-1.5">
               <Label htmlFor={`${id}-materia-${String(indice)}`}>{materia.nome}</Label>
+              {!ligacoes[indice] && parecida(materia.nome) && (
+                <p className="text-sm font-medium">
+                  Parece com a sua matéria {parecida(materia.nome)?.nome}. É a mesma?
+                </p>
+              )}
               <select
                 id={`${id}-materia-${String(indice)}`}
                 className={CLASSE_SELECT}
@@ -166,6 +190,21 @@ export function DialogoEdital({ edital, analise, onFechar }: Props) {
             </div>
           ))}
         </fieldset>
+      )}
+
+      {temPesos && (
+        <div className="flex items-center gap-3">
+          <Checkbox
+            id={`${id}-pesos`}
+            checked={usarPesos}
+            onCheckedChange={(valor) => {
+              setUsarPesos(valor === true)
+            }}
+          />
+          <Label htmlFor={`${id}-pesos`} className="leading-normal">
+            Usar os pesos do edital também nas matérias que já estão no mês
+          </Label>
+        </div>
       )}
 
       {semPar.length > ligadas.filter(Boolean).length && (

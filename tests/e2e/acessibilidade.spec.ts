@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import { arquivoPdf } from './apoio/pdf'
 import { concluirGuia } from './apoio/telas'
 
 // Revisão automática de acessibilidade (WCAG 2.1 A e AA, inclusive contraste)
@@ -98,6 +99,11 @@ for (const tema of ['light', 'dark'] as const) {
     await page.getByRole('button', { name: /^Matemática/ }).click()
     await expect(page.getByText(/revisão atrasada/)).toBeVisible()
     await semViolacoes(page, 'Matérias com os tópicos abertos')
+
+    await page.goto('./#/materias/edital')
+    await page.getByText('Usar a ajuda de uma IA').click()
+    await page.getByText('Colar o texto do edital').click()
+    await semViolacoes(page, 'Cadastrar pelo edital')
     await page.getByTestId('arquivo-edital').setInputFiles({
       name: 'edital.json',
       mimeType: 'application/json',
@@ -114,6 +120,13 @@ for (const tema of ['light', 'dark'] as const) {
     await expect(page.getByRole('dialog', { name: /^Importar edital/ })).toBeVisible()
     await semViolacoes(page, 'diálogo Importar edital')
     await page.keyboard.press('Escape')
+    await page.getByTestId('pdf-edital').setInputFiles(arquivoPdf())
+    await expect(page.getByRole('heading', { name: 'Qual é o seu cargo?' })).toBeVisible()
+    await semViolacoes(page, 'escolha do cargo')
+    await page.getByRole('button', { name: 'CARGO 1: AUDITOR' }).click()
+    await page.getByRole('button', { name: 'Conferir tópicos de Contabilidade' }).click()
+    await expect(page.getByLabel('Nome da matéria')).toBeVisible()
+    await semViolacoes(page, 'conferência do edital')
 
     await page.goto('./#/')
     await page.getByRole('button', { name: 'Escolher matérias do mês' }).click()
@@ -198,6 +211,16 @@ test('em 360 px, nenhuma tela tem rolagem horizontal da página (as tabelas rola
     expect(excesso, `rolagem horizontal no calendário (${visao})`).toBeLessThanOrEqual(0)
     await semViolacoes(page, `calendário em 360 px (${visao})`)
   }
+
+  // Conferência do edital, com uma matéria aberta.
+  await page.goto('./#/materias/edital')
+  await page.getByTestId('pdf-edital').setInputFiles(arquivoPdf())
+  await page.getByRole('button', { name: 'CARGO 1: AUDITOR' }).click()
+  await page.getByRole('button', { name: 'Conferir tópicos de Contabilidade' }).click()
+  const excessoEdital = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  )
+  expect(excessoEdital, 'rolagem horizontal na conferência do edital').toBeLessThanOrEqual(0)
 
   // Na lista do mês cada matéria vira um bloco: nem a tabela rola na horizontal.
   await page.goto('./#/')

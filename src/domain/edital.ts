@@ -4,9 +4,11 @@
 // O arquivo é dado não confiável: nada é usado antes de passar pelo Zod.
 import { z } from 'zod'
 import type { DadosBackup, Resultado } from './backup'
+import { esquemaPeso } from './calculos'
 import {
   corPadrao,
   esquemaDesconto,
+  esquemaQuestoesEdital,
   proximaOrdem,
   TAMANHO_MAXIMO_BLOCO,
   TAMANHO_MAXIMO_DESCRICAO,
@@ -22,7 +24,7 @@ import {
 } from './codigo'
 import { CAMPOS_NOVOS_OBJETIVO } from './migracao'
 import { dataValida } from './tempo'
-import { LIMITES_TOPICO, PRIORIDADES } from './topicos'
+import { chaveTitulo, LIMITES_TOPICO, PRIORIDADES } from './topicos'
 
 export const TAMANHO_MAXIMO_EDITAL_BYTES = 5 * 1024 * 1024
 const MAXIMO_MATERIAS = 100
@@ -79,6 +81,8 @@ const esquemaEdital = z.strictObject({
         nome: obrigatorio(TAMANHO_MAXIMO_NOME),
         descricao: opcional(TAMANHO_MAXIMO_DESCRICAO),
         bloco: opcional(TAMANHO_MAXIMO_BLOCO),
+        questoes: esquemaQuestoesEdital.nullish().transform((valor) => valor ?? null),
+        peso: esquemaPeso.nullish().transform((valor) => valor ?? null),
         topicos: z.array(
           z.strictObject({
             id: z.uuid().transform((id) => id.toLowerCase()),
@@ -200,6 +204,11 @@ export interface EscolhasEdital {
   ligacoes: Readonly<Record<number, string>>
   /** Aceita a data da prova e o desconto do arquivo num objetivo que já existe (RN90). */
   aceitarDadosDoConcurso: boolean
+  /**
+   * Edital lido do PDF, que não traz ids (RN113): um tópico com o mesmo título
+   * na mesma matéria é o mesmo tópico, e ler o edital de novo não o repete.
+   */
+  casarPorTitulo?: boolean
 }
 
 export interface ResumoEdital {
@@ -307,6 +316,8 @@ export function planejarImportacao(
         codigo: gerarCodigo(doArquivo.nome, objetivo.sigla),
         descricao: doArquivo.descricao,
         bloco: doArquivo.bloco,
+        questoesEdital: doArquivo.questoes,
+        pesoEdital: doArquivo.peso,
         cor: corPadrao(total++),
         ordem: proxima++,
         ativo: true,
@@ -321,6 +332,8 @@ export function planejarImportacao(
     const campos = {
       descricao: atual.descricao ?? doArquivo.descricao,
       bloco: doArquivo.bloco ?? atual.bloco,
+      questoesEdital: doArquivo.questoes ?? atual.questoesEdital,
+      pesoEdital: doArquivo.peso ?? atual.pesoEdital,
       ...(ligadaId
         ? { nome: doArquivo.nome, codigo: gerarCodigo(doArquivo.nome, objetivo.sigla) }
         : {}),
@@ -344,6 +357,17 @@ export function planejarImportacao(
     estado.topicos.flatMap((t) => [t.id, ...t.idsEquivalentes].map((id) => [id, t])),
   )
   const encontrados = new Set<string>()
+  const porTitulo = new Map<string, Topico[]>()
+  if (escolhas.casarPorTitulo) {
+    for (const topico of estado.topicos) {
+      const chave = `${topico.materiaId} ${chaveTitulo(topico.titulo)}`
+      porTitulo.set(chave, [...(porTitulo.get(chave) ?? []), topico])
+    }
+  }
+  const mesmoTitulo = (materiaId: string, titulo: string) =>
+    porTitulo
+      .get(`${materiaId} ${chaveTitulo(titulo)}`)
+      ?.find((topico) => !encontrados.has(topico.id))
   const topicos: Topico[] = []
   const mudaramDeMateria = new Map<string, string>()
   for (const [indice, doArquivo] of edital.materias.entries()) {
@@ -357,7 +381,7 @@ export function planejarImportacao(
         ordem: posicao + 1,
         ativo: true,
       }
-      const atual = porId.get(linha.id)
+      const atual = porId.get(linha.id) ?? mesmoTitulo(materiaId, linha.titulo)
       if (!atual) {
         topicos.push({ id: linha.id, ...campos, idsEquivalentes: [], ...datas })
         resumo.topicosNovos++

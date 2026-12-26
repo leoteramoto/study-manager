@@ -20,7 +20,7 @@ async function linhasV1() {
     Object.fromEntries(Object.entries(linha).filter(([campo]) => !campos.includes(campo)))
   return {
     objetivos: objetivos.map((o) => sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal'])),
-    materias: materias.map((m) => sem(m, ['bloco'])),
+    materias: materias.map((m) => sem(m, ['bloco', 'questoesEdital', 'pesoEdital'])),
     planejamento,
     registros,
     configuracoes: [
@@ -118,7 +118,7 @@ describe('cópia antes da conversão (RN97)', () => {
   })
 })
 
-describe('conversão do banco para o formato 2', () => {
+describe('conversão do banco para o formato atual', () => {
   it('mantém todas as linhas e a sessão, e preenche só os campos novos', async () => {
     const linhas = await linhasV1()
     const esperado = await lerDadosAtuais()
@@ -151,5 +151,83 @@ describe('conversão do banco para o formato 2', () => {
     )
     expect(await depois.table('materias').count()).toBe(linhas.materias.length)
     depois.close()
+  })
+})
+
+describe('banco no formato 2 (RN97, RN113)', () => {
+  /** Banco como a entrega 1 da Fase 10 o deixava. */
+  async function criarBancoV2() {
+    const { materias, configuracoes, ...linhas } = await lerComoV3()
+    const antigo = new Dexie(NOME)
+    antigo.version(2).stores({
+      objetivos: 'id, &sigla, ordem',
+      materias: 'id, &codigo, objetivoId, [objetivoId+ordem]',
+      planejamento: 'materiaId',
+      registros: 'id, data, materiaId, [materiaId+data]',
+      sessaoAtiva: 'id',
+      configuracoes: 'id',
+      topicos: 'id, materiaId',
+      marcacoes: 'id, topicoId',
+      questoes: 'id, materiaId, topicoId, data',
+    })
+    await antigo.open()
+    for (const [tabela, conteudo] of Object.entries(linhas)) {
+      await antigo.table(tabela).bulkAdd(conteudo)
+    }
+    await antigo
+      .table('materias')
+      .bulkAdd(
+        materias.map((m) =>
+          Object.fromEntries(
+            Object.entries(m).filter(
+              ([campo]) => !['questoesEdital', 'pesoEdital'].includes(campo),
+            ),
+          ),
+        ),
+      )
+    await antigo.table('configuracoes').add({ ...configuracoes, schemaVersion: 2 })
+    antigo.close()
+  }
+
+  async function lerComoV3() {
+    await db.open()
+    await garantirConfiguracoesPadrao()
+    await popularDadosDeTeste(AGORA)
+    const [materia] = await db.materias.toArray()
+    const datas = { criadoEm: AGORA.toISOString(), atualizadoEm: AGORA.toISOString() }
+    const topicoId = crypto.randomUUID()
+    await db.topicos.add({
+      id: topicoId,
+      materiaId: materia?.id ?? '',
+      titulo: 'Crase',
+      codigo: null,
+      prioridade: null,
+      ordem: 1,
+      ativo: true,
+      idsEquivalentes: [],
+      ...datas,
+    })
+    await db.marcacoes.add({
+      id: crypto.randomUUID(),
+      topicoId,
+      tipo: 'teoria',
+      data: '2026-11-20',
+      excluidoEm: null,
+      ...datas,
+    })
+    return lerDadosAtuais()
+  }
+
+  it('a cópia sai no formato 2, com tópicos e marcações, e a conversão não muda mais nada', async () => {
+    await criarBancoV2()
+    const esperado = await lerDadosAtuais()
+    const copia = await lerCopiaFormatoAntigo(NOME, AGORA)
+    const lido = await validarBackup(copia?.arquivo?.conteudo ?? '')
+    expect(lido.schemaVersionOriginal).toBe(2)
+    expect(lido.dados.marcacoes).toEqual(esperado.marcacoes)
+    const novo = criarBanco(NOME)
+    await novo.open()
+    expect(await lerDadosAtuais(novo)).toEqual(esperado)
+    novo.close()
   })
 })

@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { arredondarPeso, esquemaMetaMensal, PESO_MAXIMO, PESO_MINIMO } from './calculos'
 import {
   esquemaDesconto,
+  esquemaQuestoesEdital,
   TAMANHO_MAXIMO_BLOCO,
   TAMANHO_MAXIMO_DESCRICAO,
   TAMANHO_MAXIMO_NOME,
@@ -21,14 +22,14 @@ import {
   esquemaBlocoMinimo,
   esquemaMinutosPorDia,
 } from './disponibilidade'
-import { converterDadosV1 } from './migracao'
+import { converterDadosV1, converterDadosV2 } from './migracao'
 import { dataValida } from './tempo'
 import { esquemaIntervalos, LIMITES_TOPICO, PRIORIDADES } from './topicos'
 
 export const APP_BACKUP = 'study-manager'
 
 /** Versão atual do formato dos dados (igual à versão do schema do banco). */
-export const VERSAO_SCHEMA = 2
+export const VERSAO_SCHEMA = 3
 
 /** Limite conferido antes de ler o arquivo, para não travar a aba. */
 export const TAMANHO_MAXIMO_BACKUP_BYTES = 50 * 1024 * 1024
@@ -71,6 +72,12 @@ export interface ContextoBackup {
   fusoValido: (fuso: string) => boolean
 }
 
+const esquemaPesoGravado = z
+  .number()
+  .min(PESO_MINIMO)
+  .max(PESO_MAXIMO)
+  .refine((peso) => arredondarPeso(peso) === peso, 'o peso tem mais de uma casa decimal')
+
 function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
   const objetivo = z
     .strictObject({
@@ -102,6 +109,8 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
       .refine((texto) => texto.trim() === texto, 'a descrição tem espaços sobrando')
       .nullable(),
     bloco: textoOpcional(TAMANHO_MAXIMO_BLOCO),
+    questoesEdital: esquemaQuestoesEdital.nullable(),
+    pesoEdital: esquemaPesoGravado.nullable(),
     cor: z.string().regex(/^#[0-9a-f]{6}$/, 'cor inválida'),
     ordem: z.number(),
     ativo: z.boolean(),
@@ -111,11 +120,7 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
 
   const itemPlanejamento = z.strictObject({
     materiaId: id,
-    peso: z
-      .number()
-      .min(PESO_MINIMO)
-      .max(PESO_MAXIMO)
-      .refine((peso) => arredondarPeso(peso) === peso, 'o peso tem mais de uma casa decimal'),
+    peso: esquemaPesoGravado,
     adicionadoEm: instante,
   })
 
@@ -310,7 +315,7 @@ export async function montarArquivoBackup(
   return montarArquivo(dados, VERSAO_SCHEMA, agora, fuso, tipo)
 }
 
-/** Também monta a cópia de um banco ainda no formato 1 (RN97), que a versão anterior lê. */
+/** Também monta a cópia de um banco ainda num formato anterior (RN97), que a versão anterior lê. */
 export async function montarArquivo(
   dados: Readonly<Record<string, unknown> & { configuracoes: object }>,
   schemaVersion: number,
@@ -350,7 +355,10 @@ export function tamanhoBackupAceito(bytes: number): boolean {
 /** Migração de `n` para `n + 1`, indexada por `n`. */
 export type Migracao = (dados: unknown) => unknown
 
-export const MIGRACOES: Readonly<Record<number, Migracao>> = { 1: converterDadosV1 }
+export const MIGRACOES: Readonly<Record<number, Migracao>> = {
+  1: converterDadosV1,
+  2: converterDadosV2,
+}
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
 

@@ -1,3 +1,4 @@
+import { FileTextIcon } from 'lucide-react'
 import { useId, useState, type SyntheticEvent } from 'react'
 import { Link } from 'react-router'
 import { AvisoErro } from '@/components/AvisoErro'
@@ -9,7 +10,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { criarObjetivoComMaterias } from '@/db/primeirosPassos'
 import { TAMANHO_MAXIMO_NOME } from '@/domain/cadastro'
 import { TAMANHO_MAXIMO_SIGLA } from '@/domain/codigo'
-import { ImportarEdital } from '@/features/topicos/ImportarEdital'
 import { useExecutar } from '@/lib/useExecutar'
 
 /** Primeiro passo: o que estudar (RN106). */
@@ -96,8 +96,13 @@ export function PassoMaterias() {
           </div>
         </form>
         <div className="grid justify-items-start gap-2 border-t pt-4 text-sm">
-          <p>Tem o arquivo do edital? Ele já traz as matérias e os tópicos.</p>
-          <ImportarEdital variante="outline" />
+          <p>Tem o PDF do edital? O app lê as matérias e os tópicos para você.</p>
+          <Button asChild variant="outline">
+            <Link to="/materias/edital">
+              <FileTextIcon />
+              Cadastrar pelo edital
+            </Link>
+          </Button>
         </div>
         <p className="text-sm text-muted-foreground">
           Já usa o app em outro aparelho?{' '}

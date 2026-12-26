@@ -31,6 +31,10 @@ export interface Materia {
   descricao: string | null
   /** Bloco do edital, texto livre. */
   bloco: string | null
+  /** Questões que o edital informa para a matéria (RN113). */
+  questoesEdital: number | null
+  /** Peso calculado do edital, para comparar e voltar a ele (RN113). */
+  pesoEdital: number | null
   cor: string
   ordem: number
   ativo: boolean

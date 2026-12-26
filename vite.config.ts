@@ -72,6 +72,8 @@ export default defineConfig(({ mode }) => {
                 test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
               },
               { name: 'radix', test: /node_modules[\\/](@radix-ui|radix-ui)[\\/]/ },
+              // Só é baixada ao ler um PDF de edital; fica fora do pré-cache.
+              { name: 'pdf', test: /node_modules[\\/]pdfjs-dist[\\/]/ },
               { name: 'dexie', test: /node_modules[\\/](dexie|dexie-react-hooks)[\\/]/ },
             ],
           },
@@ -113,6 +115,15 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,mp3,wav,ogg}'],
+          globIgnores: ['**/pdf-*.js', '**/node_modules/**'],
+          // O leitor de PDF entra no cache na primeira vez em que é usado.
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/pdf[-.][^/]*\.m?js$/,
+              handler: 'CacheFirst',
+              options: { cacheName: 'leitor-pdf', expiration: { maxEntries: 4 } },
+            },
+          ],
           navigateFallback: 'index.html',
           cleanupOutdatedCaches: true,
         },

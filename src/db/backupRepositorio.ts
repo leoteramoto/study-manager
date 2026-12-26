@@ -189,10 +189,7 @@ async function calcularJuncao(
   banco: BancoStudyManager,
 ): Promise<ResultadoJuncao> {
   const atuais = await lerDadosAtuais(banco)
-  const juncao = juntarDados(
-    atuais,
-    schemaVersionOriginal === 1 ? manterCamposNovos(atuais, outro) : outro,
-  )
+  const juncao = juntarDados(atuais, manterCamposNovos(atuais, outro, schemaVersionOriginal))
   if (!juncao.ok) throw new ErroNegocio(juncao.erro)
   const validos = validarDados(juncao.valor.dados, CONTEXTO)
   if (!validos.ok) {

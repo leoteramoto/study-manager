@@ -7,10 +7,10 @@
 ## O projeto
 O Study Manager é uma SPA/PWA local-first para planejar e controlar estudos de concurso. Ela substitui planilhas manuais. Não tem servidor nem login, e todos os dados ficam no IndexedDB do navegador, com backup em JSON. O uso principal é no computador; o celular vem depois.
 
-A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF18 e RN01–RN107 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9; RF13–RF18 e RN62–RN107: acompanhamento de estudos, Fase 10).
+A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF19 e RN01–RN114 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9; RF13–RF18 e RN62–RN107: acompanhamento de estudos, Fase 10; RF19 e RN108–RN114: cadastro pelo edital, Fase 11).
 
 ## Stack
-React + TypeScript (strict) + Vite · Tailwind CSS + shadcn/ui · React Router · Dexie (IndexedDB) · Zod · date-fns + @date-fns/tz · vite-plugin-pwa · Vitest + Testing Library + fake-indexeddb · Playwright · ESLint + Prettier.
+React + TypeScript (strict) + Vite · Tailwind CSS + shadcn/ui · React Router · Dexie (IndexedDB) · Zod · date-fns + @date-fns/tz · vite-plugin-pwa · pdfjs-dist (só para ler o edital) · Vitest + Testing Library + fake-indexeddb · Playwright · ESLint + Prettier.
 Não adicione dependências fora dessa lista sem perguntar.
 
 ## Comandos
@@ -48,7 +48,7 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 - Datas-hora gravadas em ISO UTC; datas de calendário em `YYYY-MM-DD`, calculadas no fuso configurado.
 
 ## Como trabalhar
-- **Fase atual: 10** (acompanhamento de estudos, em duas entregas; plano aprovado em 2026-12-25). Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
+- **Fase atual: 11** (cadastro pelo edital, etapa 1; plano aprovado em 2026-12-26). A retificação (etapa 2) e o questionário (etapa 3) esperam aprovação própria. Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
 - Uma fase por vez (veja o plano na especificação). **O plano de cada fase precisa da aprovação do usuário**; aprovado, as etapas seguem as regras de "Autonomia" abaixo.
 - **Não invente regras de negócio** e não altere requisitos confirmados. Diante de ambiguidade, conflito ou caso não coberto, **pare e pergunte**.
 - Ao propor algo, separe o que é **requisito confirmado**, o que é **sugestão** e o que é **pendência**.
@@ -218,6 +218,15 @@ Pode fazer **sem perguntar**:
 - **Ajustes pedidos pelo usuário depois do teste (2026-12-25):** tempo mínimo por matéria configurável (30 min); "Desfazer folga" na janela do dia, que não fecha ao marcar; estudado e previsto com marcas diferentes (`Marcador`) e legenda.
 - **Bloco mínimo (RN102):** a cota da semana pode ser passada para completar o mínimo, e a semana seguinte desconta. Só no calendário, o empate do "Equilibrado" vai para a menos adiantada no mês; sem isso, com pouca hora por semana, as primeiras da tabela seriam sempre as escolhidas.
 - **Guia (RN106):** o passo 2 ocupa a tela Hoje sozinho enquanto não houver meta, sessão nem registro no mês. Nos E2E, `concluirGuia` passa por ele.
+
+## Decisões da Fase 11 (cadastro pelo edital, etapa 1)
+- **Aprovadas pelo usuário:** tópicos até o 2º nível, com ajuste por matéria; dependência `pdfjs-dist`; questões e peso do edital guardados em cada matéria (`questoesEdital`, `pesoEdital`, formato 3).
+- **Voltar atrás:** `git revert` do merge **não basta** (o app antigo recusa o formato 3). O commit `24a735c` tem as telas anteriores com o formato 3: é para ele que se volta.
+- **`domain/leitorEdital/` é puro:** `linhas` (PDF ou texto → linhas), `leitura` (cargos, blocos e matérias), `itens` (tópicos), `prova` (data, desconto, quadro de questões), `nomes`, `conferencia` (o que a tela edita e `montarEdital`) e `ia`. O resultado sempre passa por `lerEdital` e pelo `DialogoEdital`, o mesmo caminho do JSON.
+- **Nunca perder texto calado:** o que não entra em nenhuma matéria aparece em "soltas". Mudou uma regra do leitor? Rode-o também em editais reais: os testes usam trechos curtos, e nenhum edital fica no repositório.
+- **pdf.js:** build `legacy`, importado só ao escolher um PDF (`src/lib/pdf.ts`). Fica fora do pré-cache (1,8 MB) e entra no cache `leitor-pdf` no primeiro uso. O worker é do próprio app; a CSP não mudou.
+- **`casarPorTitulo`:** o PDF não traz ids, então tópicos iguais são achados pelo título na mesma matéria. No JSON continua valendo o `id`.
+- **E2E:** `tests/e2e/apoio/pdf.ts` gera um edital fictício.
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.

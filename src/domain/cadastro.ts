@@ -38,6 +38,9 @@ export const esquemaDesconto = z
   .max(1, 'O desconto deve ser de 0 a 1.')
   .refine((v) => Number(v.toFixed(4)) === v, 'O desconto aceita até 4 casas decimais.')
 
+/** Questões da matéria no edital (RN113). */
+export const esquemaQuestoesEdital = z.number().int().min(1).max(1000)
+
 /** Dados do concurso, todos opcionais (RN62). */
 export const esquemaConcurso = z.object({
   dataProva: z.string().refine(dataValida, 'Informe uma data válida.').nullable(),

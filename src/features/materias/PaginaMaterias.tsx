@@ -1,6 +1,7 @@
-import { ListChecksIcon, PlusIcon } from 'lucide-react'
+import { FileTextIcon, ListChecksIcon, PlusIcon } from 'lucide-react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useId, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { AvisoErro } from '@/components/AvisoErro'
 import { CabecalhoPagina } from '@/components/CabecalhoPagina'
 import { Button } from '@/components/ui/button'
@@ -19,7 +20,6 @@ import { dataNoFuso } from '@/domain/tempo'
 import { calcularSituacoes } from '@/domain/topicos'
 import { DialogoObjetivo } from '@/features/cadastro/DialogoObjetivo'
 import { DialogoPlanejamento } from '@/features/hoje/DialogoPlanejamento'
-import { ImportarEdital } from '@/features/topicos/ImportarEdital'
 import { FUSO_PADRAO } from '@/lib/fuso'
 import { useAgora } from '@/lib/useAgora'
 import { useExecutar } from '@/lib/useExecutar'
@@ -85,7 +85,12 @@ export function PaginaMaterias() {
             <ListChecksIcon />
             Escolher matérias do mês
           </Button>
-          <ImportarEdital variante="outline" />
+          <Button asChild variant="outline">
+            <Link to="/materias/edital">
+              <FileTextIcon />
+              Cadastrar pelo edital
+            </Link>
+          </Button>
           <Button
             variant="outline"
             onClick={() => {
@@ -115,7 +120,7 @@ export function PaginaMaterias() {
               <CardContent>
                 <p className="text-muted-foreground">
                   {objetivos.length === 0
-                    ? 'Nenhum objetivo cadastrado. Crie um em "Novo objetivo" ou importe o arquivo de um edital.'
+                    ? 'Nenhum objetivo cadastrado. Use "Cadastrar pelo edital" ou crie um em "Novo objetivo".'
                     : 'Todos os objetivos estão arquivados. Ative "Mostrar arquivados" para vê-los.'}
                 </p>
               </CardContent>

@@ -327,6 +327,21 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
     })
   })
 
+  it('um backup do formato 2 não apaga as questões e o peso do edital (RN98)', async () => {
+    const outro = await prepararOutro()
+    const materia = outro.materias.find((m) => m.codigo.endsWith('-PF'))
+    await db.materias.update(materia?.id ?? '', { questoesEdital: 10, pesoEdital: 20 })
+    if (materia) {
+      Object.assign(materia, { bloco: 'Básicos', atualizadoEm: '2099-01-01T00:00:00.000Z' })
+    }
+    await juntarBackup({ dados: outro, schemaVersionOriginal: 2 })
+    expect(await db.materias.get(materia?.id ?? '')).toMatchObject({
+      bloco: 'Básicos',
+      questoesEdital: 10,
+      pesoEdital: 20,
+    })
+  })
+
   it('a cópia de antes da junção tem nome próprio e pode ser restaurada', async () => {
     await cenarioCompleto()
     const copia = await gerarCopiaSeguranca(AGORA, 'antesDaJuncao')

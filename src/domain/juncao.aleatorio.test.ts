@@ -49,7 +49,7 @@ function vazio(): DadosBackup {
       minutosPorDia: null,
       ajustesDia: [],
       blocoMinimoMin: 30,
-      schemaVersion: 2,
+      schemaVersion: 3,
     },
   }
 }
@@ -99,6 +99,8 @@ function agir(dados: DadosBackup): void {
         codigo,
         descricao: null,
         bloco: null,
+        questoesEdital: null,
+        pesoEdital: null,
         cor: '#4f46e5',
         ordem: proxima(dados.materias.filter((m) => m.objetivoId === objetivo.id)),
         ativo: true,

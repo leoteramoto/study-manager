@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { arquivoPdf } from './apoio/pdf'
 import { concluirGuia } from './apoio/telas'
 
 // Build servido sob /study-manager/, como no GitHub Pages (Fase 8, Etapa 2).
@@ -108,4 +109,27 @@ test('o worker do cronômetro carrega sob o caminho e o tempo corre', async ({
   await expect(tempo).not.toHaveText(inicial ?? '', { timeout: 5000 })
 
   expect(caminhos.filter((c) => !c.startsWith(BASE))).toEqual([])
+})
+
+test('o leitor de PDF carrega sob o caminho e, depois da primeira vez, funciona sem internet', async ({
+  page,
+  context,
+}) => {
+  await page.goto('./#/materias/edital')
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  const lerPdf = async () => {
+    await page.getByTestId('pdf-edital').setInputFiles(arquivoPdf())
+    await expect(page.getByRole('heading', { name: 'Qual é o seu cargo?' })).toBeVisible()
+  }
+  await lerPdf()
+  // A gravação no cache termina depois da resposta.
+  await expect
+    .poll(() => page.evaluate(async () => (await (await caches.open('leitor-pdf')).keys()).length))
+    .toBe(2)
+  await context.setOffline(true)
+  await page.reload()
+  await lerPdf()
+  await context.setOffline(false)
 })

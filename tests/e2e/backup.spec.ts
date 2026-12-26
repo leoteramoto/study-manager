@@ -74,7 +74,7 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
   await irParaConfiguracoes(page)
   const backup = await exportar(page)
   expect(backup.nome).toMatch(/^study-manager-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
-  expect(JSON.parse(backup.conteudo)).toMatchObject({ app: 'study-manager', schemaVersion: 2 })
+  expect(JSON.parse(backup.conteudo)).toMatchObject({ app: 'study-manager', schemaVersion: 3 })
   await expect(lembrete).toBeHidden()
   await expect(page.getByTestId('ultimo-backup')).not.toContainText('nenhum backup')
 
@@ -154,11 +154,11 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
 test('RN36: banco gravado por versão mais nova mostra só "Recarregar"', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
-  // Simula uma versão futura do app: o IndexedDB passa para a versão 30.
+  // Simula uma versão futura do app: o IndexedDB passa para a versão 40.
   await page.evaluate(
     () =>
       new Promise<void>((resolver, rejeitar) => {
-        const pedido = indexedDB.open('study-manager', 30)
+        const pedido = indexedDB.open('study-manager', 40)
         pedido.onsuccess = () => {
           pedido.result.close()
           resolver()

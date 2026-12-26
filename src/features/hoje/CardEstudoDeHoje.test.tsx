@@ -155,8 +155,11 @@ describe('sem calendário: sugestões pelo ritmo', () => {
     const { b } = await cenario()
     await iniciarSessao(b, 60)
     renderizarComCronometro(<PaginaHoje />)
-    await estudos()
-    expect(screen.getByRole('button', { name: 'Começar: Direito-ANPD' })).toBeDisabled()
+    // O diálogo de recuperação pode abrir por cima e esconder a lista dos leitores de tela.
+    const comecar = { name: 'Começar: Direito-ANPD', hidden: true }
+    await waitFor(() => {
+      expect(screen.getByRole('button', comecar)).toBeDisabled()
+    })
   })
 })
 
