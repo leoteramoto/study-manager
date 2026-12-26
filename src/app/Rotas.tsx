@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { PaginaCalendario } from '@/features/calendario/PaginaCalendario'
 import { PaginaConfiguracoes } from '@/features/configuracoes/PaginaConfiguracoes'
+import { PaginaEdital } from '@/features/edital/PaginaEdital'
 import { PaginaEstatisticas } from '@/features/estatisticas/PaginaEstatisticas'
 import { PaginaHoje } from '@/features/hoje/PaginaHoje'
 import { PaginaMaterias } from '@/features/materias/PaginaMaterias'
@@ -14,6 +15,7 @@ export function Rotas() {
         <Route index element={<PaginaHoje />} />
         <Route path="calendario" element={<PaginaCalendario />} />
         <Route path="materias" element={<PaginaMaterias />} />
+        <Route path="materias/edital" element={<PaginaEdital />} />
         <Route path="estatisticas" element={<PaginaEstatisticas />} />
         <Route path="configuracoes" element={<PaginaConfiguracoes />} />
         {/* Endereços antigos, para favoritos e histórico do navegador. */}

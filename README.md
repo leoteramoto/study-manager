@@ -21,7 +21,8 @@ A especificação completa está em [`docs/ESPECIFICACAO.md`](docs/ESPECIFICACAO
 | 7    | Backup automático no Google Drive (opcional)    | Concluída |
 | 8    | Publicação no GitHub Pages                      | Concluída |
 | 9    | Juntar dados de dois aparelhos                  | Concluída |
-| 10   | Acompanhamento de estudos (entrega 1 de 2)      | Em teste  |
+| 10   | Acompanhamento de estudos (entrega 1 de 2)      | Concluída |
+| 11   | Cadastro pelo edital (etapa 1)                  | Em teste  |
 
 ## Como usar
 
@@ -99,11 +100,24 @@ O **ritmo de estudo**, em **Configurações → Plano de estudos**, define a ord
 
 Abra uma matéria na tela **Matérias** para ver os assuntos dela, com a % já vista. Usar tópicos é opcional.
 
-- Crie um tópico por vez, use **Colar lista** (um por linha; os repetidos são ignorados com aviso) ou **Importar edital**.
+- Crie um tópico por vez, use **Colar lista** (um por linha; os repetidos são ignorados com aviso) ou [**Cadastrar pelo edital**](#cadastrar-pelo-edital).
 - **Marcar como visto** registra a teoria no dia de hoje. No menu **⋮** dá para usar outra data, corrigir, desfazer, editar, mudar a ordem e arquivar.
 - Depois da teoria, o app programa as revisões: 1, 7 e 30 dias, editáveis em Configurações. Se você atrasar uma, as próximas contam do dia em que ela foi feita.
 
-**Importar edital:** o arquivo é um JSON neste formato. Os campos `dataProva`, `descontoPorErro`, `descricao`, `bloco`, `codigo`, `prioridade` e `equivaleA` são opcionais; o `id` de cada tópico é um UUID que não pode mudar entre versões do arquivo.
+### Cadastrar pelo edital
+
+Em **Matérias → Cadastrar pelo edital**, o app lê o PDF do edital e monta as matérias, os tópicos e os pesos. O arquivo é lido no próprio aparelho e não é enviado a lugar nenhum. O leitor é baixado na primeira vez e depois funciona sem internet.
+
+1. **Escolha o PDF** (até 50 MB) ou cole o texto do conteúdo programático. PDF digitalizado (imagem) ou com senha não dá para ler, e o app avisa.
+2. **Escolha o cargo.** Só vêm as matérias dele, com as comuns a todos.
+3. **Confira.** Dá para desmarcar matérias, mudar nomes, tópicos, questões, pesos, data da prova e desconto por erro. O texto original fica ao lado para comparar, e o app avisa onde vale olhar com mais atenção. Uma linha `# Nome` nos tópicos começa outra matéria.
+4. **Veja o que vai mudar e importe.** Nada é gravado antes disso. Uma matéria parecida que você já tem é sugerida: se for a mesma, ela mantém todo o tempo estudado.
+
+- **Peso** = número de questões × peso de cada questão. Se o edital só dá o total de cada parte da prova, o peso é dividido por igual e o app avisa. Sem nenhuma informação, o peso é 1.
+- Os editais variam muito: **sempre confira**. Se o app não achar o conteúdo, informe as páginas dele, cole o texto ou use **a ajuda de uma IA**: o app monta o pedido, você leva à IA que preferir com o PDF e cola a resposta.
+- Ler o mesmo edital de novo não repete nada. Comparar uma retificação com o edital anterior ainda não existe.
+
+**Arquivo JSON:** a mesma tela importa um edital já preparado neste formato. Os campos `dataProva`, `descontoPorErro`, `descricao`, `bloco`, `questoes`, `peso`, `codigo`, `prioridade` e `equivaleA` são opcionais; o `id` de cada tópico é um UUID que não pode mudar entre versões do arquivo.
 
 ```json
 {
@@ -121,6 +135,8 @@ Abra uma matéria na tela **Matérias** para ver os assuntos dela, com a % já v
       "nome": "Língua Portuguesa",
       "descricao": null,
       "bloco": "Conhecimentos básicos",
+      "questoes": 20,
+      "peso": 20,
       "topicos": [
         {
           "id": "5b0f7f0a-3c1d-4b8e-9a55-1f2e3d4c5b6a",
@@ -210,7 +226,7 @@ O Playwright sobe **três builds**. O normal, sem `VITE_GOOGLE_CLIENT_ID` (a var
 
 Quando sai uma versão nova, o cabeçalho mostra **Nova versão disponível** e o botão **Atualizar**. O app nunca recarrega sozinho, e o botão fica desabilitado enquanto houver uma sessão do cronômetro.
 
-**Atualização para o formato 2 dos dados (Fase 10):** na primeira abertura depois da atualização, o app pede para baixar uma cópia dos dados no formato antigo e só então converte. Guarde esse arquivo: é com ele que a versão anterior do app volta a funcionar, porque ela não abre dados já convertidos. Atualize todos os aparelhos antes de juntar os dados deles.
+**Atualização para os formatos 2 (Fase 10) e 3 (Fase 11) dos dados:** na primeira abertura depois da atualização, o app pede para baixar uma cópia dos dados no formato antigo e só então converte. Guarde esse arquivo: é com ele que a versão anterior do app volta a funcionar, porque ela não abre dados já convertidos. Atualize todos os aparelhos antes de juntar os dados deles.
 
 ## Estrutura
 

@@ -12,6 +12,7 @@ import {
 } from '@/domain/cadastro'
 import { PESO_PADRAO } from '@/domain/calculos'
 import { codigoEmUso, gerarCodigo } from '@/domain/codigo'
+import { CAMPOS_EDITAL_MATERIA } from '@/domain/migracao'
 
 export async function listarMaterias(): Promise<Materia[]> {
   return db.materias.toArray()
@@ -86,6 +87,7 @@ export async function criarMateria(
       codigo,
       descricao,
       bloco: null,
+      ...CAMPOS_EDITAL_MATERIA,
       cor,
       ordem: proximaOrdem(todas.filter((m) => m.objetivoId === objetivoId)),
       ativo: true,

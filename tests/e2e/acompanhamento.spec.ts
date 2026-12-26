@@ -47,7 +47,7 @@ async function criarCadastro(page: Page) {
 }
 
 async function importar(page: Page, edital: object = EDITAL) {
-  await page.goto('./#/materias')
+  await page.goto('./#/materias/edital')
   await page.getByTestId('arquivo-edital').setInputFiles({
     name: 'edital.json',
     mimeType: 'application/json',

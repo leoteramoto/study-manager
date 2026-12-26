@@ -4,6 +4,7 @@ import Dexie from 'dexie'
 import { db } from './banco'
 import { ErroNegocio } from './erros'
 import { PESO_PADRAO } from '@/domain/calculos'
+import { chaveComparacao, gerarCodigo } from '@/domain/codigo'
 import {
   type Edital,
   type EscolhasEdital,
@@ -32,6 +33,8 @@ export async function importarEdital(
   escolhas: EscolhasEdital,
   /** As matérias novas já entram nas do mês (RN91). */
   noPlanejamento = false,
+  /** As matérias que já estão nas do mês passam a usar o peso do edital (RN113). */
+  pesosDoEdital = false,
   agora: Date = new Date(),
 ): Promise<ResumoEdital & { nadaMudou: boolean }> {
   const tabelas = [db.objetivos, db.materias, db.topicos, db.questoes, db.planejamento]
@@ -52,12 +55,26 @@ export async function importarEdital(
             .filter((m) => m.ativo && !existentes.has(m.id))
             .map((m) => ({
               materiaId: m.id,
-              peso: PESO_PADRAO,
+              peso: m.pesoEdital ?? PESO_PADRAO,
               adicionadoEm: agora.toISOString(),
             })),
         )
       }
-      return { ...resumo, nadaMudou: semMudancas(plano.valor) }
+      let pesosMudados = 0
+      if (pesosDoEdital) {
+        const porCodigo = new Map(
+          (await db.materias.toArray()).map((m) => [chaveComparacao(m.codigo), m.id]),
+        )
+        for (const { nome, peso } of edital.materias) {
+          const id = porCodigo.get(chaveComparacao(gerarCodigo(nome, edital.objetivo.sigla)))
+          // Só muda quem já está nas matérias do mês; o resto continua fora.
+          const item = id === undefined ? undefined : await db.planejamento.get(id)
+          if (!item || peso === null || item.peso === peso) continue
+          await db.planejamento.put({ ...item, peso })
+          pesosMudados++
+        }
+      }
+      return { ...resumo, nadaMudou: semMudancas(plano.valor) && pesosMudados === 0 }
     })
   } catch (erro) {
     if (erro instanceof Dexie.BulkError) {

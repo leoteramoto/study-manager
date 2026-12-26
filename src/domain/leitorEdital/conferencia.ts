@@ -1,0 +1,302 @@
+// Do edital lido à conferência na tela e dela ao edital que o app importa
+// (RN110 a RN112). Funções puras: nada é gravado aqui.
+import { arredondarPeso, PESO_MAXIMO, PESO_MINIMO, PESO_PADRAO } from '../calculos'
+import type { Resultado } from '../backup'
+import { TAMANHO_MAXIMO_BLOCO, TAMANHO_MAXIMO_NOME } from '../cadastro'
+import { chaveComparacao, normalizarNome } from '../codigo'
+import { type Edital, lerEdital } from '../edital'
+import { LIMITES_TOPICO } from '../topicos'
+import {
+  agruparItens,
+  type Detalhe,
+  DETALHE_PADRAO,
+  type ItemEdital,
+  lerLinhaTopico,
+  type TopicoLido,
+} from './itens'
+import { type ConteudoEdital, lerConteudo, materiasDoCargo } from './leitura'
+import type { LinhaEdital } from './linhas'
+import { sugerirNome, sugerirSigla } from './nomes'
+import { type DadosProva, lerProva, questoesDoCargo } from './prova'
+
+export interface EditalLido {
+  conteudo: ConteudoEdital
+  prova: DadosProva
+  sigla: string
+}
+
+export interface MateriaConferencia {
+  /** Só para a tela: identifica a linha. */
+  chave: number
+  incluir: boolean
+  nome: string
+  descricao: string | null
+  bloco: string | null
+  pagina: number | null
+  /** Texto do edital, para comparar; `null` na resposta da IA. */
+  original: string | null
+  /** `null` depois de o usuário mudar os tópicos à mão. */
+  itens: ItemEdital[] | null
+  detalhe: Detalhe
+  topicos: TopicoLido[]
+  questoes: number | null
+  /** Peso de cada questão, já na escala de 0,1 a 100. */
+  pesoQuestao: number
+  /** `null` = o edital não informa. */
+  peso: number | null
+  avisos: string[]
+}
+
+export interface Conferencia {
+  sigla: string
+  dataProva: string | null
+  descontoPorErro: number | null
+  materias: MateriaConferencia[]
+  avisos: string[]
+  /** Trechos do conteúdo que não entraram em nenhuma matéria. */
+  soltas: string[]
+}
+
+/** Lê o edital inteiro. `trecho` = páginas do conteúdo, quando o título não é achado. */
+export function lerEditalEmTexto(
+  linhas: readonly LinhaEdital[],
+  trecho: { de: number; ate: number } | null = null,
+): EditalLido {
+  const conteudo = trecho
+    ? lerConteudo(
+        linhas.filter(
+          ({ pagina }) => pagina === null || (pagina >= trecho.de && pagina <= trecho.ate),
+        ),
+        true,
+      )
+    : lerConteudo(linhas)
+  return { conteudo, prova: lerProva(linhas), sigla: sugerirSigla(linhas) }
+}
+
+/** Peso dentro de 0,1 a 100, com uma casa. */
+export function limitarPeso(valor: number): number {
+  return Math.min(PESO_MAXIMO, Math.max(PESO_MINIMO, arredondarPeso(valor)))
+}
+
+/** Monta a conferência com as matérias do cargo (`null` = edital de um cargo só). */
+export function conferirCargo(lido: EditalLido, cargo: readonly string[] | null): Conferencia {
+  const { conteudo, prova } = lido
+  const doCargo = materiasDoCargo(conteudo.materias, cargo)
+  const { materias: numeros, semMateria } = questoesDoCargo(prova, doCargo, cargo)
+  const maior = Math.max(
+    0,
+    ...numeros.map((n) => (n.questoes ?? n.estimativa ?? 0) * n.pesoQuestao),
+  )
+  const fator = maior > PESO_MAXIMO ? PESO_MAXIMO / maior : 1
+  const materias = doCargo.map((materia, chave): MateriaConferencia => {
+    const { questoes = null, estimativa = null, pesoQuestao = 1 } = numeros[chave] ?? {}
+    const { nome, descricao, ressalva } = sugerirNome(materia.nome)
+    const base = questoes ?? estimativa
+    const avisos: string[] = []
+    if (ressalva) avisos.push(`O edital faz uma ressalva: ${ressalva}.`)
+    if (descricao) avisos.push('Nome encurtado: o completo fica na descrição.')
+    if (materia.saltos.length > 0) {
+      avisos.push(`A numeração do edital pula (${materia.saltos.join(', ')}). Confira os tópicos.`)
+    }
+    if (base === null && maior > 0) {
+      avisos.push('O edital não informa as questões desta matéria: peso 1.')
+    }
+    const { itens, bloco, pagina, texto, introducao, observacao } = materia
+    const complemento = [descricao, introducao, observacao].filter((t) => t !== null).join(' ')
+    return {
+      chave,
+      incluir: true,
+      nome,
+      descricao: complemento === '' ? null : complemento.slice(0, 500).trim(),
+      bloco: bloco === null ? null : sugerirBloco(bloco),
+      pagina,
+      original: texto,
+      itens,
+      detalhe: DETALHE_PADRAO,
+      topicos: agruparItens(itens, DETALHE_PADRAO),
+      questoes,
+      pesoQuestao: pesoQuestao * fator,
+      peso: base === null ? null : limitarPeso(base * pesoQuestao * fator),
+      avisos,
+    }
+  })
+  return {
+    sigla: lido.sigla,
+    dataProva: prova.dataProva,
+    descontoPorErro: prova.descontoPorErro,
+    materias,
+    avisos: [
+      ...(maior === 0
+        ? ['O edital não informa o número de questões: todas as matérias começam com peso 1.']
+        : []),
+      ...(numeros.some((n) => n.estimativa !== null)
+        ? [
+            'O edital só informa o total de questões de cada parte da prova. O peso foi dividido por igual entre as matérias da parte: ajuste se quiser.',
+          ]
+        : []),
+      ...semMateria.map(
+        (nome) =>
+          `O quadro de questões cita "${nome}", que não foi achada no conteúdo programático.`,
+      ),
+    ],
+    soltas: conteudo.soltas.map((linha) => linha.texto.replace(/\t/g, ' ')),
+  }
+}
+
+/** "MÓDULO I – CONHECIMENTOS BÁSICOS" → "Conhecimentos básicos". */
+function sugerirBloco(bloco: string): string {
+  const nome = bloco.replace(/^M[ÓO]DULO\s+\S+\s*[-–—:]?\s*/i, '').toLowerCase()
+  return (nome.charAt(0).toUpperCase() + nome.slice(1)).slice(0, TAMANHO_MAXIMO_BLOCO)
+}
+
+export function mudarDetalhe(materia: MateriaConferencia, detalhe: Detalhe): MateriaConferencia {
+  if (!materia.itens) return materia
+  return { ...materia, detalhe, topicos: agruparItens(materia.itens, detalhe) }
+}
+
+/** Mudar as questões recalcula o peso; o peso ainda pode ser ajustado depois. */
+export function mudarQuestoes(
+  materia: MateriaConferencia,
+  questoes: number | null,
+): MateriaConferencia {
+  if (questoes === null) return { ...materia, questoes }
+  return { ...materia, questoes, peso: limitarPeso(questoes * materia.pesoQuestao) }
+}
+
+/** Um tópico por linha, com a numeração na frente. */
+export function topicosEmTexto(topicos: readonly TopicoLido[]): string {
+  return topicos.map(({ codigo, titulo }) => (codigo ? `${codigo} ${titulo}` : titulo)).join('\n')
+}
+
+/**
+ * Troca os tópicos pelos digitados. Uma linha "# Nome" separa o que vem depois
+ * numa matéria nova, para quando o leitor não viu um título.
+ */
+export function aplicarTopicosDigitados(
+  materias: readonly MateriaConferencia[],
+  chave: number,
+  texto: string,
+): MateriaConferencia[] {
+  let proxima = Math.max(-1, ...materias.map((m) => m.chave)) + 1
+  return materias.flatMap((materia) => {
+    if (materia.chave !== chave) return [materia]
+    const partes: { nome: string | null; linhas: string[] }[] = [{ nome: null, linhas: [] }]
+    for (const linha of texto.split('\n')) {
+      const titulo = /^\s*#+\s*(\S.*)$/.exec(linha)
+      if (titulo) partes.push({ nome: normalizarNome(titulo[1] ?? ''), linhas: [] })
+      else partes.at(-1)?.linhas.push(linha)
+    }
+    return partes.map(({ nome, linhas }): MateriaConferencia => {
+      const topicos = linhas.map(lerLinhaTopico).filter((topico) => topico !== null)
+      if (nome === null) return { ...materia, itens: null, topicos }
+      return {
+        ...materia,
+        chave: proxima++,
+        nome,
+        descricao: null,
+        itens: null,
+        topicos,
+        questoes: null,
+        peso: null,
+        avisos: ['Matéria separada por você: informe as questões ou o peso.'],
+      }
+    })
+  })
+}
+
+/** Junta a matéria com a que está logo antes, para um título lido a mais. */
+export function juntarComAnterior(
+  materias: readonly MateriaConferencia[],
+  chave: number,
+): MateriaConferencia[] {
+  const indice = materias.findIndex((m) => m.chave === chave)
+  const anterior = materias[indice - 1]
+  const atual = materias[indice]
+  if (!anterior || !atual) return [...materias]
+  const questoes =
+    anterior.questoes === null && atual.questoes === null
+      ? null
+      : (anterior.questoes ?? 0) + (atual.questoes ?? 0)
+  const peso =
+    anterior.peso === null && atual.peso === null
+      ? null
+      : limitarPeso((anterior.peso ?? 0) + (atual.peso ?? 0))
+  const junta: MateriaConferencia = {
+    ...anterior,
+    itens: null,
+    topicos: [...anterior.topicos, { codigo: null, titulo: atual.nome }, ...atual.topicos],
+    original: [anterior.original, atual.nome, atual.original].filter(Boolean).join('\n'),
+    questoes,
+    peso,
+  }
+  return materias.flatMap((m, i) => (i === indice ? [] : i === indice - 1 ? [junta] : [m]))
+}
+
+/** Quanto da meta do mês cabe a cada matéria incluída, em % (RN09, RN112). */
+export function parteDaMeta(
+  materias: readonly MateriaConferencia[],
+  /** Soma dos pesos das outras matérias do mês. */
+  outrosPesos: number,
+): Map<number, number> {
+  const incluidas = materias.filter((m) => m.incluir)
+  const soma = incluidas.reduce((total, m) => total + (m.peso ?? PESO_PADRAO), outrosPesos)
+  return new Map(incluidas.map((m) => [m.chave, ((m.peso ?? PESO_PADRAO) / soma) * 100]))
+}
+
+/** O que impede de continuar, por matéria incluída. */
+export function problemasDaConferencia(
+  materias: readonly MateriaConferencia[],
+): Map<number, string> {
+  const problemas = new Map<number, string>()
+  const vistas = new Set<string>()
+  for (const { chave, incluir, nome, topicos } of materias) {
+    if (!incluir) continue
+    const limpo = normalizarNome(nome)
+    const comparado = chaveComparacao(limpo)
+    if (limpo === '') problemas.set(chave, 'Informe o nome.')
+    else if (limpo.length > TAMANHO_MAXIMO_NOME) {
+      problemas.set(chave, `O nome deve ter no máximo ${String(TAMANHO_MAXIMO_NOME)} caracteres.`)
+    } else if (vistas.has(comparado)) {
+      problemas.set(chave, 'Já existe outra matéria com esse nome: mude o nome ou desmarque uma.')
+    } else if (topicos.some((t) => t.titulo.length > LIMITES_TOPICO.titulo)) {
+      problemas.set(
+        chave,
+        `Há um tópico com mais de ${String(LIMITES_TOPICO.titulo)} caracteres: divida-o em duas linhas.`,
+      )
+    }
+    vistas.add(comparado)
+  }
+  return problemas
+}
+
+export interface DadosObjetivo {
+  nome: string
+  sigla: string
+  dataProva: string | null
+  descontoPorErro: number | null
+}
+
+/** O resultado passa pela mesma validação do arquivo de edital (RN89). */
+export function montarEdital(
+  objetivo: DadosObjetivo,
+  materias: readonly MateriaConferencia[],
+  novoId: () => string,
+): Resultado<Edital> {
+  const incluidas = materias.filter((m) => m.incluir)
+  if (incluidas.length === 0) return { ok: false, erro: 'Escolha pelo menos uma matéria.' }
+  const conteudo = {
+    app: 'study-manager',
+    tipo: 'edital',
+    versao: 1,
+    objetivo,
+    materias: incluidas.map(({ nome, descricao, bloco, questoes, peso, topicos }) => ({
+      nome,
+      descricao,
+      bloco,
+      questoes,
+      peso,
+      topicos: topicos.map(({ codigo, titulo }) => ({ id: novoId(), codigo, titulo })),
+    })),
+  }
+  return lerEdital(JSON.stringify(conteudo))
+}

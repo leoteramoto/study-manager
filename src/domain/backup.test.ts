@@ -79,6 +79,8 @@ function dadosValidos(): DadosBackup {
         codigo: 'Matemática-PF',
         descricao: 'Raciocínio lógico incluso',
         bloco: null,
+        questoesEdital: null,
+        pesoEdital: null,
         cor: '#4f46e5',
         ordem: 1,
         ativo: true,
@@ -92,6 +94,8 @@ function dadosValidos(): DadosBackup {
         codigo: 'Matemática-CF',
         descricao: null,
         bloco: null,
+        questoesEdital: null,
+        pesoEdital: null,
         cor: '#2563eb',
         ordem: 1,
         ativo: true,
@@ -105,6 +109,8 @@ function dadosValidos(): DadosBackup {
         codigo: 'Português-PF',
         descricao: null,
         bloco: null,
+        questoesEdital: null,
+        pesoEdital: null,
         cor: '#0891b2',
         ordem: 2,
         ativo: false,
@@ -217,7 +223,7 @@ function dadosValidos(): DadosBackup {
       minutosPorDia: null,
       ajustesDia: [],
       blocoMinimoMin: 30,
-      schemaVersion: 2,
+      schemaVersion: 3,
     },
   }
 }
@@ -625,6 +631,8 @@ describe('formato 2 (Fase 10)', () => {
       [(d) => (item(d.objetivos, 0).descontoPorErro = 0.33333), /4 casas/],
       [(d) => (item(d.objetivos, 0).semanasRetaFinal = 4), /reta final exige/],
       [(d) => (item(d.materias, 0).bloco = ' sobra '), /espaços sobrando/],
+      [(d) => (item(d.materias, 0).questoesEdital = 0), /questoesEdital/],
+      [(d) => (item(d.materias, 0).pesoEdital = 1.25), /casa decimal/],
       [(d) => (item(d.topicos, 0).titulo = 'dois  espaços'), /espaços sobrando/],
       [(d) => (item(d.questoes, 0).certas = -1), /certas/],
       [
@@ -663,7 +671,7 @@ describe('formato 2 (Fase 10)', () => {
       objetivos: novo.objetivos.map((o) =>
         sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal']),
       ),
-      materias: novo.materias.map((m) => sem(m, ['bloco'])),
+      materias: novo.materias.map((m) => sem(m, ['bloco', 'questoesEdital', 'pesoEdital'])),
       planejamento: novo.planejamento,
       registros: novo.registros,
       configuracoes: {
@@ -685,6 +693,27 @@ describe('formato 2 (Fase 10)', () => {
     expect(resultado).toMatchObject({ ok: true, valor: { schemaVersionOriginal: 1 } })
     if (!resultado.ok) return
     expect(resultado.valor.dados).toEqual({ ...novo, topicos: [], marcacoes: [], questoes: [] })
+  })
+
+  it('converte um backup do formato 2: só faltam as questões e o peso do edital (RN113)', async () => {
+    const novo = dadosValidos()
+    const antigo = {
+      ...novo,
+      materias: novo.materias.map((m) =>
+        Object.fromEntries(
+          Object.entries(m).filter(([campo]) => !['questoesEdital', 'pesoEdital'].includes(campo)),
+        ),
+      ),
+      configuracoes: { ...novo.configuracoes, schemaVersion: 2 },
+    }
+    const resultado = await validarArquivoBackup(
+      await arquivoCom(antigo, { schemaVersion: 2 }),
+      CONTEXTO,
+    )
+    expect(resultado).toMatchObject({ ok: true, valor: { schemaVersionOriginal: 2, dados: novo } })
+    expect(await erroDe(await arquivoCom({ materias: 1 }, { schemaVersion: 2 }))).toMatch(
+      /não é um backup válido/,
+    )
   })
 
   it('um arquivo do formato 1 malformado é recusado, não quebra a conversão', async () => {
