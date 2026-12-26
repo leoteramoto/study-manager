@@ -110,7 +110,7 @@ Em **Matérias → Cadastrar pelo edital**, o app lê o PDF do edital e monta as
 
 1. **Escolha o PDF** (até 50 MB) ou cole o texto do conteúdo programático. PDF digitalizado (imagem) ou com senha não dá para ler, e o app avisa.
 2. **Escolha o cargo.** Só vêm as matérias dele, com as comuns a todos.
-3. **Confira.** Dá para desmarcar matérias, mudar nomes, tópicos, questões, pesos, data da prova e desconto por erro. O texto original fica ao lado para comparar, e o app avisa onde vale olhar com mais atenção. Uma linha `# Nome` nos tópicos começa outra matéria.
+3. **Confira.** Dá para desmarcar matérias, mudar nomes, tópicos, questões, pesos e data da prova. O texto original fica ao lado para comparar, e o app avisa onde vale olhar com mais atenção. Uma linha `# Nome` nos tópicos começa outra matéria.
 4. **Veja o que vai mudar e importe.** Nada é gravado antes disso. Uma matéria parecida que você já tem é sugerida: se for a mesma, ela mantém todo o tempo estudado.
 
 - **Nome repetido:** se o edital traz duas matérias com o mesmo nome (por exemplo, nos básicos e nos específicos), clique em **Juntar as duas**, mude o nome de uma ou desmarque uma. O mesmo nome em outro concurso não é problema: a sigla separa.

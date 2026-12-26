@@ -36,6 +36,7 @@ export interface DadosProva {
 
 const CABECALHO = /disciplina|[áa]rea\s+de\s+conhecimento|mat[ée]ria/i
 const QUANTIDADE = /quest[õo]es|itens/i
+const PARTE_JUNTO = /^Conhecimentos\s+(?:B[áa]sicos|Gerais|Espec[íi]ficos)\s+(?=\p{Lu}\p{Ll})/u
 const MESES = [
   'janeiro',
   'fevereiro',
@@ -65,14 +66,26 @@ function numero(texto: string | undefined): number | null {
 function lerLinhaQuadro(texto: string): LinhaQuadro | null {
   const colunas = texto.split('\t').map((coluna) => coluna.trim())
   const primeira = colunas.findIndex((coluna) => numero(coluna) !== null)
-  const nome = colunas[primeira - 1] ?? ''
-  const questoes = numero(colunas[primeira])
+  // "Conhecimentos Gerais Raciocínio Lógico": a coluna da parte veio junto.
+  const nome = (colunas[primeira - 1] ?? '').replace(PARTE_JUNTO, '')
+  // "1,0" é o peso de uma célula mesclada, não a quantidade.
+  const questoes = /^\d+$/.test(colunas[primeira] ?? '') ? Number(colunas[primeira]) : null
   if (!/\p{L}{2}/u.test(nome) || questoes === null) return null
   if (!Number.isInteger(questoes) || questoes < 1 || questoes > 300) return null
   const pontos = numero(colunas[primeira + 1])
   // A coluna traz os pontos da matéria ou, em alguns editais, os de cada questão.
   const peso = pontos === null ? null : pontos < questoes / 2 ? pontos : pontos / questoes
   return { nome, questoes, peso: peso !== null && peso > 0 && peso <= 20 ? peso : null }
+}
+
+/** Cabeçalho do quadro; "Questões" pode ter ficado na linha de baixo. */
+function ehCabecalho(linhas: readonly LinhaEdital[], i: number): boolean {
+  const texto = linhas[i]?.texto ?? ''
+  if (!texto.includes('\t') || !CABECALHO.test(texto)) return false
+  return (
+    QUANTIDADE.test(texto) ||
+    /^(?:n[ºo°.]*\s*(?:de\s+)?)?quest[õo]es(?:\t|$)/i.test(linhas[i + 1]?.texto ?? '')
+  )
 }
 
 /** Até 5 linhas antes do quadro, sem entrar no quadro anterior. */
@@ -89,10 +102,7 @@ function lerContexto(linhas: readonly LinhaEdital[], cabecalho: number): string 
 function lerQuadros(linhas: readonly LinhaEdital[]): QuadroQuestoes[] {
   const quadros: QuadroQuestoes[] = []
   for (let i = 0; i < linhas.length; i++) {
-    const cabecalho = linhas[i]?.texto ?? ''
-    if (!cabecalho.includes('\t') || !CABECALHO.test(cabecalho) || !QUANTIDADE.test(cabecalho)) {
-      continue
-    }
+    if (!ehCabecalho(linhas, i)) continue
     const quadro: QuadroQuestoes = {
       contexto: lerContexto(linhas, i),
       linhas: [],
@@ -105,7 +115,8 @@ function lerQuadros(linhas: readonly LinhaEdital[]): QuadroQuestoes[] {
         quadro.total = numero(/\d+/.exec(texto)?.[0])
         break
       }
-      if (/^\d+\.\d+/.test(texto) || (CABECALHO.test(texto) && QUANTIDADE.test(texto))) break
+      if (/^\d+\.\d+/.test(texto) || ehCabecalho(linhas, i)) break
+      if (CABECALHO.test(texto) && QUANTIDADE.test(texto)) break
       const linha = lerLinhaQuadro(texto)
       if (linha) quadro.linhas.push(linha)
       semNumero = linha ? 0 : semNumero + 1
@@ -138,7 +149,9 @@ function lerBlocos(
   }
   // "Prova objetiva (P1) ⇥ Conhecimentos básicos ⇥ 50"
   for (const linha of linhas) {
-    const achado = /(?:^|\t)(conhecimentos\s+[^\t]+)\t(\d{1,3})(?:\t|$)/i.exec(linha.texto)
+    const achado = /(?:^|\t)(conhecimentos\s+[^\t]+)\t(\d{1,3})(?:\t|$)/i.exec(
+      linha.texto.replace(PARTE_JUNTO, ''),
+    )
     if (achado) guardar(achado[1] ?? '', Number(achado[2]), null)
   }
   const padrao =
@@ -291,7 +304,12 @@ export function questoesDoCargo(
   const paraDividir = materias.filter(
     (materia, i) => !achadas.has(i) && !/somente.*discursiva/i.test(materia.nome),
   )
-  const totalDaProva = (prova.blocos.geral.questoes ?? 0) + (prova.blocos.especifico.questoes ?? 0)
+  const { geral, especifico } = prova.blocos
+  // Sem o total das duas partes, não há limite para conferir.
+  const totalDaProva =
+    geral.questoes === null || especifico.questoes === null
+      ? Number.POSITIVE_INFINITY
+      : geral.questoes + especifico.questoes
   const totalAchado = [...achadas.values()].reduce((soma, linha) => soma + linha.questoes, 0)
   return {
     semMateria,

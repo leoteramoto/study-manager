@@ -10,7 +10,6 @@ import { ErroNegocio } from '@/db/erros'
 import { listarMaterias } from '@/db/materiasRepositorio'
 import { listarObjetivos } from '@/db/objetivosRepositorio'
 import { listarPlanejamento } from '@/db/planejamentoRepositorio'
-import { interpretarNumeroBr } from '@/domain/calculos'
 import { chaveComparacao, normalizarNome } from '@/domain/codigo'
 import { type AnaliseEdital, analisarEdital, type Edital } from '@/domain/edital'
 import {
@@ -48,8 +47,6 @@ export function PassoConferencia({ conferencia, onConcluir }: Props) {
     nome: conferencia.sigla,
     sigla: conferencia.sigla,
     dataProva: conferencia.dataProva ?? '',
-    desconto:
-      conferencia.descontoPorErro === null ? '' : formatarDecimal(conferencia.descontoPorErro),
   })
   const [aberto, setAberto] = useState<{ edital: Edital; analise: AnaliseEdital } | null>(null)
 
@@ -94,17 +91,14 @@ export function PassoConferencia({ conferencia, onConcluir }: Props) {
 
   const continuar = () =>
     executar(async () => {
-      const { nome, sigla, dataProva, desconto } = digitados
-      const descontoPorErro = desconto.trim() === '' ? null : interpretarNumeroBr(desconto)
-      if (desconto.trim() !== '' && (descontoPorErro === null || descontoPorErro > 1)) {
-        throw new ErroNegocio('O desconto por erro deve ser um número de 0 a 1.')
-      }
+      const { nome, sigla, dataProva } = digitados
       const montado = montarEdital(
         {
           nome: existente?.nome ?? nome,
           sigla: existente?.sigla ?? sigla,
           dataProva: dataProva === '' ? null : dataProva,
-          descontoPorErro,
+          // Sem campo na tela, para não confundir; muda-se ao editar o objetivo.
+          descontoPorErro: conferencia.descontoPorErro,
         },
         materias,
         () => crypto.randomUUID(),

@@ -16,7 +16,7 @@ import {
 } from './conferencia'
 import { lerRespostaIa, montarPedidoIa } from './ia'
 import { agruparItens, lerItens } from './itens'
-import { lerConteudo, listarCargos, materiasDoCargo } from './leitura'
+import { lerConteudo, listarCargos, materiasDoCargo, rotuloDoCargo } from './leitura'
 import { linhasDeTexto, montarLinhas, type PedacoTexto } from './linhas'
 import { capitalizar, semelhancaNomes, sugerirNome, sugerirSigla } from './nomes'
 import { lerProva } from './prova'
@@ -680,6 +680,128 @@ describe('conferência', () => {
     })
     expect(montarEdital(objetivo, [], novoId).ok).toBe(false)
     expect(montarEdital({ ...objetivo, sigla: 'Á' }, materias, novoId).ok).toBe(false)
+  })
+})
+
+/** Partes numeradas por nível, exceção no título e quadro de cabeçalho partido. */
+const POR_NIVEL = `CÂMARA DE EXEMPLO
+
+servidores da CMEX; cargos da CMEX (IDIB)
+
+Nº de\tPontuação
+Área de Conhecimento\tDisciplina\tPeso
+Questões\tMáxima
+Língua Portuguesa\t10\t10,0
+Conhecimentos Gerais Raciocínio Lógico\t05\t1,0\t5,0
+Conhecimentos Gerais\t1,0
+Conhecimentos Específicos Conhecimentos específicos ao cargo\t20\t2,0\t40,0
+Total – Nível Médio\t35\t-\t55,0
+
+ANEXO II – CONTEÚDOS PROGRAMÁTICOS
+
+1. CARGOS DE NÍVEL MÉDIO
+
+1.1. CONHECIMENTOS GERAIS
+
+LÍNGUA PORTUGUESA:
+
+1. Textos. 2. Crase.
+
+RACIOCÍNIO LÓGICO:
+
+1. Conjuntos. 2. Lógica.
+
+1.2. CONHECIMENTOS ESPECÍFICOS
+
+AGENTE LEGISLATIVO:
+
+1. Protocolo. 2. Arquivo.
+
+TRADUTOR DE LIBRAS:
+
+1. Libras.
+
+2. CARGOS DE NÍVEL SUPERIOR, COM EXCEÇÃO DOS CARGOS DE ANALISTA – ÁREA
+REDES E ANALISTA – ÁREA SISTEMAS
+
+2.1. CONHECIMENTOS GERAIS
+
+LÍNGUA PORTUGUESA:
+
+1. Coesão. 2. Estilo.
+
+2.2. CONHECIMENTOS ESPECÍFICOS
+
+ANALISTA:
+
+1. Gestão. 2. Atos.
+
+ANALISTA – ÁREA DIREITO:
+
+1. Contratos. 2. Licitações.
+
+3. ANALISTA – ÁREA REDES E ANALISTA – ÁREA SISTEMAS
+
+3.1. CONHECIMENTOS GERAIS
+
+RACIOCÍNIO LÓGICO:
+
+1. Proposições. 2. Tabelas.
+
+3.2. CONHECIMENTOS ESPECÍFICOS
+
+ANALISTA - ÁREA REDES:
+
+1. Protocolos. 2. Cabos.
+
+ANALISTA – ÁREA SISTEMAS:
+
+1. Código. 2. Testes.`
+
+describe('cargos separados por nível', () => {
+  const lido = ler(POR_NIVEL)
+  const cargos = listarCargos(lido.conteudo.materias)
+
+  it('oferece cada cargo, mesmo com a exceção no título do nível', () => {
+    expect(cargos.map(rotuloDoCargo)).toEqual([
+      'CARGOS DE NÍVEL MÉDIO · AGENTE LEGISLATIVO',
+      'CARGOS DE NÍVEL MÉDIO · TRADUTOR DE LIBRAS',
+      'CARGOS DE NÍVEL SUPERIOR · ANALISTA',
+      'CARGOS DE NÍVEL SUPERIOR · ANALISTA – ÁREA DIREITO',
+      'ANALISTA - ÁREA REDES',
+      'ANALISTA – ÁREA SISTEMAS',
+    ])
+    expect(lido.conteudo.soltas).toEqual([])
+  })
+
+  it('traz só as gerais do nível e as específicas do cargo, sem repetir nomes', () => {
+    const itens = (indice: number) =>
+      materiasDoCargo(lido.conteudo.materias, cargos[indice] ?? null).map(
+        (m) => `${m.nome}: ${m.itens.map((i) => i.titulo).join(', ')}`,
+      )
+    expect(itens(0)).toEqual([
+      'LÍNGUA PORTUGUESA: Textos, Crase',
+      'RACIOCÍNIO LÓGICO: Conjuntos, Lógica',
+      'CONHECIMENTOS ESPECÍFICOS: Protocolo, Arquivo',
+    ])
+    expect(itens(3)).toEqual([
+      'LÍNGUA PORTUGUESA: Coesão, Estilo',
+      'CONHECIMENTOS ESPECÍFICOS: Contratos, Licitações',
+    ])
+    expect(itens(4)).toEqual([
+      'RACIOCÍNIO LÓGICO: Proposições, Tabelas',
+      'CONHECIMENTOS ESPECÍFICOS: Protocolos, Cabos',
+    ])
+  })
+
+  it('lê o quadro com o cabeçalho partido e a célula mesclada', () => {
+    const { materias, sigla } = conferirCargo(lido, cargos[0] ?? null)
+    expect(materias.map((m) => [m.questoes, m.peso])).toEqual([
+      [10, 10],
+      [5, 5],
+      [20, 40],
+    ])
+    expect(sigla).toBe('CMEX')
   })
 })
 

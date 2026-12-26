@@ -24,7 +24,7 @@ test('do PDF às matérias do mês, com os pesos do edital', async ({ page }) =>
   await page.getByRole('button', { name: 'CARGO 1: AUDITOR' }).click()
   await expect(page.getByLabel('Sigla')).toHaveValue('ORGEX')
   await expect(page.getByLabel('Data da prova')).toHaveValue('2027-04-18')
-  await expect(page.getByLabel('Desconto por erro')).toHaveValue('1')
+  await expect(page.getByLabel('Desconto por erro')).toHaveCount(0)
   await expect(page.getByText(/^3 matérias e 7 tópicos/)).toBeVisible()
   await expect(page.getByLabel('Peso', { exact: true })).toHaveCount(3)
   await expect(page.getByLabel('Peso', { exact: true }).nth(0)).toHaveValue('20')

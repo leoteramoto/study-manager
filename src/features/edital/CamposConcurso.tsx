@@ -13,7 +13,6 @@ export interface DadosConcursoDigitados {
   nome: string
   sigla: string
   dataProva: string
-  desconto: string
 }
 
 interface Props {
@@ -94,23 +93,6 @@ export function CamposConcurso({ objetivos, existente, valores, onMudar }: Props
               mudar({ dataProva: evento.target.value })
             }}
           />
-        </div>
-        <div className="grid content-start gap-2">
-          <Label htmlFor={`${id}-desconto`}>Desconto por erro</Label>
-          <Input
-            id={`${id}-desconto`}
-            inputMode="decimal"
-            autoComplete="off"
-            aria-describedby={`${id}-desconto-dica`}
-            value={valores.desconto}
-            onChange={(evento) => {
-              mudar({ desconto: evento.target.value })
-            }}
-          />
-          <p id={`${id}-desconto-dica`} className="text-sm text-muted-foreground">
-            Quantos pontos cada resposta errada tira. Se um erro anula um acerto, digite 1; se
-            quatro erros anulam um acerto, 0,25. Se errar não tira pontos, deixe vazio.
-          </p>
         </div>
       </CardContent>
     </Card>

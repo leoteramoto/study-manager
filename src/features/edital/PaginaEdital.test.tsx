@@ -19,6 +19,8 @@ const EDITAL = `Órgão de Exemplo (ORG)
 
 Aplicação das provas\t18/4/2027
 
+Cada item certo vale 1,00 ponto positivo; cada erro, 1,00 ponto negativo.
+
 ANEXO I – CONTEÚDO PROGRAMÁTICO
 
 CONHECIMENTOS BÁSICOS
@@ -107,6 +109,9 @@ describe('cadastrar pelo edital', () => {
     )
     expect((await db.planejamento.toArray()).map((item) => item.peso).sort()).toEqual([1, 20])
     expect(await db.topicos.count()).toBe(5)
+    // Lido do edital e guardado, sem campo na conferência.
+    expect(screen.queryByLabelText('Desconto por erro')).not.toBeInTheDocument()
+    expect((await db.objetivos.toArray())[0]?.descontoPorErro).toBe(1)
   })
 
   it('junta com a matéria que já existe, mantém o histórico e atualiza o peso', async () => {
@@ -216,11 +221,10 @@ describe('cadastrar pelo edital', () => {
     // Mesmo nome: ficam só os tópicos das duas, sem o nome virar tópico.
     expect(screen.getByText(/2 matérias e 4 tópicos/)).toBeInTheDocument()
 
-    await usuario.type(screen.getByLabelText('Desconto por erro'), '2')
     await usuario.type(screen.getByLabelText('Nome do concurso'), 'X')
-    await usuario.type(screen.getByLabelText('Sigla'), 'X')
+    await usuario.type(screen.getByLabelText('Sigla'), 'Á')
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('de 0 a 1')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/sigla/i)
   })
 
   it('duas matérias com o mesmo nome no edital: junta com um clique', async () => {

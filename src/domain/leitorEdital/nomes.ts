@@ -87,7 +87,7 @@ export function sugerirNome(original: string): NomeSugerido {
 }
 
 const NAO_SIGLAS = new Set(
-  'MEC DGP GERAL ANALISTA TECNICO AUDITOR ESTADO CONCURSO PUBLICO CEBRASPE FGV FCC VUNESP IBFC AOCP DE DO DA CPF RG PCD ANEXO EDITAL NBR CNPJ DOU UF AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
+  'MEC DGP GERAL ANALISTA TECNICO AUDITOR ESTADO CONCURSO PUBLICO CEBRASPE FGV FCC VUNESP IBFC AOCP IDIB IDECAN IADES IBADE QUADRIX CONSULPLAN FUNDATEC CESGRANRIO SELECON DE DO DA CPF RG PCD ANEXO EDITAL NBR CNPJ DOU UF AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
     ' ',
   ),
 )
@@ -96,12 +96,14 @@ const NAO_SIGLAS = new Set(
 export function sugerirSigla(linhas: readonly { texto: string }[]): string {
   const inicio = linhas.slice(0, 40).map((linha) => linha.texto)
   const candidatas = inicio.flatMap((texto) =>
-    [...texto.matchAll(/(?:\(|[-–/]\s*)([A-Z][A-Za-z]{1,9})\b/g)].flatMap(([, escrita = '']) => {
-      const maiusculas = escrita.replace(/[^A-Z]/g, '').length
-      const sigla = normalizarSigla(escrita)
-      const vale = maiusculas >= 2 && validarSigla(sigla) === null && !NAO_SIGLAS.has(sigla)
-      return vale ? [escrita] : []
-    }),
+    [...texto.matchAll(/(?:\(|[-–/]\s*|\bda\s+)([A-Z][A-Za-z]{1,9})\b/g)].flatMap(
+      ([, escrita = '']) => {
+        const maiusculas = escrita.replace(/[^A-Z]/g, '').length
+        const sigla = normalizarSigla(escrita)
+        const vale = maiusculas >= 2 && validarSigla(sigla) === null && !NAO_SIGLAS.has(sigla)
+        return vale ? [escrita] : []
+      },
+    ),
   )
   const texto = linhas.map((linha) => linha.texto).join(' ')
   let melhor = ''

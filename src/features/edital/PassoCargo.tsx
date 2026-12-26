@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { rotuloDoCargo } from '@/domain/leitorEdital/leitura'
 
 interface Props {
   cargos: readonly string[][]
@@ -30,7 +31,7 @@ export function PassoCargo({ cargos, onEscolher }: Props) {
                   onEscolher(cargo)
                 }}
               >
-                {cargo.join(' · ')}
+                {rotuloDoCargo(cargo)}
               </Button>
             </li>
           ))}

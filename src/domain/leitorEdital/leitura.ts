@@ -30,9 +30,13 @@ const CARGO =
   /^(?:PARA\s+(?:O|OS)\s+)?(CARGO|EMPREGO|FUN[ÇC][ÃA]O|[ÁA]REA|ESPECIALIDADE|PERFIL)S?(?:\s+(?:DE\s+N[ÍI]VEL\s+\p{L}+|\d+(?:\s+[AE]\s+\d+)?))?\s*[:–—-]\s*\S/u
 const DETALHE_CARGO = /^(?:FUN[ÇC][ÃA]O|[ÁA]REA|ESPECIALIDADE|PERFIL)/
 const PROFISSAO =
-  /^(?:ADMINISTRADOR|ADVOGADO|AGENTE|ANALISTA|ARQUITETO|ASSISTENTE|AUDITOR|AUXILIAR|CONTADOR|DEFENSOR|DELEGADO|ECONOMISTA|ENFERMEIR[OA]|ENGENHEIR[OA]|ESCRIV[ÃA]O|ESPECIALISTA|FISCAL|INSPETOR|INVESTIGADOR|JUIZ|M[ÉE]DIC[OA]|OFICIAL|PERITO|POLICIAL|PROCURADOR|PROFESSOR|PROMOTOR|PSIC[ÓO]LOG[OA]|T[ÉE]CNICO)\b/
+  /^(?:ADMINISTRADOR|ADVOGADO|AGENTE|ANALISTA|ARQUITETO|ASSISTENTE|AUDITOR|AUXILIAR|BIBLIOTEC[ÁA]RI[OA]|CONTADOR|DEFENSOR|DELEGADO|ECONOMISTA|ENFERMEIR[OA]|ENGENHEIR[OA]|ESCRIV[ÃA]O|ESPECIALISTA|FISCAL|INSPETOR|INT[ÉE]RPRETE|INVESTIGADOR|JORNALISTA|JUIZ|M[ÉE]DIC[OA]|MOTORISTA|NUTRICIONISTA|OFICIAL|PEDAGOG[OA]|PERITO|POLICIAL|PROCURADOR|PROFESSOR|PROMOTOR|PSIC[ÓO]LOG[OA]|T[ÉE]CNICO|TRADUTOR)\b/
 /** "CARGOS DE NÍVEL SUPERIOR": reúne cargos, que vêm depois. */
 const GRUPO = /^CARGOS?\s+DE\s+(?:N[ÍI]VEL\s+)[\p{L}/-]+(?:\s+COMPLETO)?$/iu
+/** "2. CARGOS DE NÍVEL SUPERIOR, COM EXCEÇÃO DOS CARGOS DE …" */
+const GRUPO_NUMERADO = /^(?:\d+\.?\s+)?(?=CARGOS?\s+DE\s+N[ÍI]VEL\s)/
+const EXCECAO_GRUPO = /,?\s+(?:COM\s+EXCE[ÇC][ÃA]O|EXCETO|SALVO)\b.*$/
+const NUMERO_CARGO = /^\d+\.\s+(?=\p{Lu})/u
 const NUMERACAO_SECAO = /^\d+(?:\.\d+)+\.?\s+/
 
 /** Título em maiúsculas (aceita siglas como "APIs"). */
@@ -160,13 +164,21 @@ function separar(linhas: readonly LinhaEdital[]): Omit<ConteudoEdital, 'achado'>
       const linha = linhas[fim]
       const seguinte = linhas[fim + 1]
       if (!linha || !seguinte || !tituloContinua(linha) || !emMaiusculas(seguinte.texto)) break
-      if (CARGO.test(seguinte.texto) || BLOCO.test(seguinte.texto)) break
+      const semSecao = seguinte.texto.replace(NUMERACAO_SECAO, '')
+      if (CARGO.test(semSecao) || BLOCO.test(semSecao)) break
       fim++
       texto = `${texto} ${seguinte.texto}`
     }
     return { texto: texto.replace(/\t/g, ' '), fim }
   }
-  const definirCargo = (nome: string, detalhe: boolean) => {
+  /** "3. ANALISTA" seguido de "3.1. CONHECIMENTOS …" abre uma parte do edital. */
+  const abreParte = (inicio: number): boolean => {
+    const numero = /^(\d{1,2})\.?\s+\p{Lu}/u.exec(linhas[inicio]?.texto ?? '')?.[1]
+    if (!numero || !emMaiusculas(linhas[inicio]?.texto ?? '')) return false
+    const seguinte = linhas[lerTitulo(inicio).fim + 1]?.texto ?? ''
+    return seguinte.startsWith(`${numero}.1`) && BLOCO.test(seguinte.replace(NUMERACAO_SECAO, ''))
+  }
+  const definirCargo = (nome: string, detalhe: boolean, principal = false) => {
     const limpo = nome
       .trim()
       .replace(/^PARA\s+OS?\s+CARGOS?[^:]*:\s*/, '')
@@ -174,7 +186,7 @@ function separar(linhas: readonly LinhaEdital[]): Omit<ConteudoEdital, 'achado'>
     const [atual] = cargo
     // "ÁREA 2" depois de "ÁREA 1" é irmã dela; depois de um cargo, faz parte dele.
     const dentro = atual !== undefined && (detalhe ? !DETALHE_CARGO.test(atual) : GRUPO.test(atual))
-    cargo = dentro && !GRUPO.test(limpo) ? [atual, limpo] : [limpo]
+    cargo = dentro && !principal && !GRUPO.test(limpo) ? [atual, limpo] : [limpo]
     aberta.materia = null
     cargoAberto = true
   }
@@ -198,7 +210,18 @@ function separar(linhas: readonly LinhaEdital[]): Omit<ConteudoEdital, 'achado'>
 
     // O que vem depois é outro anexo.
     if (materias.length > 0 && /^ANEXO\s+[IVXLC\d]+\b/.test(texto) && maiuscula) break
-    if (inicioParagrafo && !itemDaMateria(aberta.materia, texto)) {
+    // Antes de tudo: o número do grupo pode parecer o próximo item da matéria.
+    if (inicioParagrafo && GRUPO_NUMERADO.test(texto) && maiuscula) {
+      const { texto: titulo, fim } = lerTitulo(i)
+      const grupo = titulo.replace(GRUPO_NUMERADO, '').replace(EXCECAO_GRUPO, '')
+      if (GRUPO.test(grupo)) {
+        definirCargo(grupo, false)
+        cargoAberto = false
+        i = fim
+        continue
+      }
+    }
+    if (inicioParagrafo && (abreParte(i) || !itemDaMateria(aberta.materia, texto))) {
       if (BLOCO.test(semNumero) && semNumero.length < 130 && !/[.;]\s+\S/.test(semNumero)) {
         bloco = semNumero.replace(/[:.]$/, '')
         if (/TODOS|COMUM/i.test(bloco)) cargo = []
@@ -243,11 +266,12 @@ function separar(linhas: readonly LinhaEdital[]): Omit<ConteudoEdital, 'achado'>
           .replace(/^\(.*\)$/, '')
         const profissao = PROFISSAO.test(conteudo) && !/:\s*$/.test(conteudo)
         if (conteudo !== '' && (BLOCO.test(proxima) || profissao)) {
-          definirCargo(conteudo, false)
+          // "3. ANALISTA" seguido de "3.1. CONHECIMENTOS": não faz parte do "2. CARGOS …".
+          definirCargo(conteudo.replace(NUMERO_CARGO, ''), false, abreParte(i))
         } else if (conteudo !== '' && seguinte && !emMaiusculas(proxima)) {
           abrir(limpo.replace(/\s*[:.]$/, ''), linha.pagina, '')
         } else {
-          soltas.push(linha)
+          soltas.push(...linhas.slice(i, fim + 1))
           aberta.materia = null
         }
         i = fim
@@ -316,13 +340,34 @@ function separar(linhas: readonly LinhaEdital[]): Omit<ConteudoEdital, 'achado'>
   return { materias: resultado.map(cargoComoMateria), soltas }
 }
 
+/** Para comparar títulos: sem diferença de travessão, espaço ou caixa. */
+function semTravessao(titulo: string): string {
+  return titulo
+    .toUpperCase()
+    .replace(/\s*[-–—]\s*/g, ' - ')
+    .replace(/\s+/g, ' ')
+}
+
+/** "ANALISTA A E ANALISTA B": o título reúne este cargo e outro. */
+function reune(grupo: string, cargo: string): boolean {
+  const [todos, um] = [semTravessao(grupo), semTravessao(cargo)]
+  return todos.startsWith(`${um} E `) || todos.endsWith(` E ${um}`)
+}
+
 /** Dentro de "CARGOS DE NÍVEL SUPERIOR", "Advogado" é um cargo, não uma matéria. */
 function cargoComoMateria(materia: MateriaEdital): MateriaEdital {
   const [grupo] = materia.cargo
   const especifico = /ESPEC[ÍI]FIC/i.test(materia.bloco ?? '')
-  if (!grupo || materia.cargo.length > 1 || !GRUPO.test(grupo) || !especifico) return materia
+  if (!grupo || materia.cargo.length > 1 || !especifico) return materia
+  if (!GRUPO.test(grupo) && !reune(grupo, materia.nome)) return materia
   if (!PROFISSAO.test(materia.nome.toUpperCase())) return materia
   return { ...materia, cargo: [grupo, materia.nome], nome: nomeDoBloco(materia.bloco) }
+}
+
+/** Nome do cargo na tela: sem o título que só junta os nomes dos cargos. */
+export function rotuloDoCargo(cargo: readonly string[]): string {
+  const [grupo = '', nome] = cargo
+  return nome !== undefined && reune(grupo, nome) ? cargo.slice(1).join(' · ') : cargo.join(' · ')
 }
 
 function contarItens(materias: readonly MateriaEdital[]): number {
