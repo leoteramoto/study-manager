@@ -388,6 +388,10 @@ Build **one phase at a time**. At the end of each phase, run lint, tests and bui
 - RF13 to RF18 and RN62–RN107, as described in "Phase 10 addendum" below, in two deliveries, each with its own pull request.
 - *Acceptance:* the criteria of RF13 to RF18.
 
+### Phase 11 – Registration from the exam notice
+- RF19 and RN108–RN114, as described in "Phase 11 addendum" below. Stage 1 only: comparing a rectified notice (RN92, RN94 and RN95) and the optional questionnaire come later, each with its own approval.
+- *Acceptance:* the criteria of RF19.
+
 ### Phase 9 – Joining the data of two devices
 - RF12 and RN54–RN61, as described in "Phase 9 addendum" below.
 - *Acceptance:* the criteria of RF12.
@@ -597,7 +601,7 @@ Approved by the user on 2026-12-25, in the same pull request as delivery 1. The 
 - **RN88:** results by subject and topic over the whole period, weakest first; subjects without questions last.
 
 ### Exam file
-JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, sigla, dataProva?, descontoPorErro?) and `materias[]` (nome, descricao?, bloco?, `topicos[]` with id, codigo?, titulo, prioridade?, equivaleA?). Optional fields accept null or absence. Limits: 5 MB, 100 subjects, 5,000 topics; unknown or invalid fields reject the whole file, saying where. The order in the file is the study order.
+JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, sigla, dataProva?, descontoPorErro?) and `materias[]` (nome, descricao?, bloco?, questoes?, peso?, `topicos[]` with id, codigo?, titulo, prioridade?, equivaleA?). Optional fields accept null or absence. Limits: 5 MB, 100 subjects, 5,000 topics; unknown or invalid fields reject the whole file, saying where. The order in the file is the study order.
 - **RN89:** a preview shows what will be created, linked, changed and archived. Nothing is written before confirmation. If the goal already has topics, a copy of the data is required first.
 - **RN90:** the goal is found by its acronym; another existing goal may be chosen to receive the file, keeping its acronym (delivery 2). An archived goal must be unarchived first. Date and discount of the file are changes to accept; an absent field erases nothing.
 - **RN91:** subjects are found by code. The others are linked by hand to an existing subject, which receives the new name, or created. An existing description is kept. The checkbox "Estudar as matérias novas neste mês", on by default, puts the new subjects in the plan with weight 1.
@@ -621,6 +625,25 @@ JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, s
   - A day off receives nothing and a study on it reduces the following days.
   - Data in format 1 opens intact after the update; joining twice changes nothing.
   - Three complete scenarios (exam with date, own topics with no exam, subjects only) work in the three paces.
+
+## Phase 11 addendum – Registration from the exam notice (edital)
+Approved by the user on 2026-12-26 (stage 1). Scripts do the reading; AI is only a fallback the user operates. Everything runs on the device.
+
+- **RN108 (reading):** the user chooses the PDF (up to 50 MB and 600 pages) or pastes the text. The PDF never leaves the device. The reader (pdf.js) is downloaded only when a PDF is chosen, and then works offline. Scanned, protected and invalid files are refused with an explanation. If the syllabus is not found, the user can state its pages.
+- **RN109 (jobs and subjects):** when the notice has more than one job, the user chooses one, and only its subjects come, including those common to all jobs, areas or levels. Nothing of the syllabus is silently dropped: text outside every subject is shown in the check.
+- **RN110 (topics):** numbered items become topics up to the 2nd level by default; each subject can be changed to only the main ones or to all items. Without numbering, each sentence is a topic. A text over the topic limit is split, never cut.
+- **RN111 (check):** nothing is written before the user checks. For each subject: include or not, name, topics (one per line; a line "# Name" starts another subject), join with the previous one, questions, weight and the original text beside it. The app points out what deserves attention (numbering that jumps, shortened name, missing number of questions).
+- **RN112 (exam data):** the app reads the exam date, the discount per error, the questions and the weight of each question. Weight of the subject = questions × weight of each question, reduced in proportion if any exceeds 100. When the notice only states the total of a part of the exam, the total is divided equally among its subjects, the number of questions stays empty and the screen says so. Without information, weight 1. Everything can be changed, and the share of the monthly target of each subject is shown.
+- **RN113 (writing):** the checked data go through the preview of RN89 to RN91. Questions and weight of the notice are stored in the subject (format 3), apart from the weight in use. New subjects enter the month with the weight of the notice; those already in the month only change with the user's consent. A subject with a similar name is suggested, never linked by itself, and keeps its study time. Reading the same notice again repeats nothing: topics with the same title in the same subject are the same topic.
+- **RN114 (AI fallback):** the app writes a request to be copied, the user takes it to the AI of their choice with the PDF, and pastes the answer. The answer is untrusted data: validated, and goes through the same check. The app calls no AI and stores no key.
+
+### Requirement
+- **RF19 – Registration from the notice:** RN108 to RN114, in the "Cadastrar pelo edital" screen, reached from Matérias and from the first steps. The JSON file of "Exam file" is imported there too.
+- *Acceptance:*
+  - A notice with two jobs brings only the chosen job's subjects, with date, discount and weights.
+  - Importing twice changes nothing; no study time is lost when linking to an existing subject.
+  - A subject, topic, question or weight changed in the check is what gets written.
+  - Scanned, protected or invalid PDF: explained, nothing written.
 
 ## Tests
 
