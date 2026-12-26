@@ -114,6 +114,7 @@ Em **Matérias → Cadastrar pelo edital**, o app lê o PDF do edital e monta as
 4. **Veja o que vai mudar e importe.** Nada é gravado antes disso. Uma matéria parecida que você já tem é sugerida: se for a mesma, ela mantém todo o tempo estudado.
 
 - **Nome repetido:** se o edital traz duas matérias com o mesmo nome (por exemplo, nos básicos e nos específicos), clique em **Juntar as duas**, mude o nome de uma ou desmarque uma. O mesmo nome em outro concurso não é problema: a sigla separa.
+- **Avisos no alto da lista:** o app soma as questões que achou e compara com o total da prova. Se algo não fecha (faltam ou sobram questões, o cargo veio sem uma parte das matérias, o número existe mas não foi ligado às matérias), ele diz o que conferir e, quando sabe, em que página do edital.
 - **Peso** = número de questões × peso de cada questão. Se o edital só dá o total de cada parte da prova, o peso é dividido por igual e o app avisa. Sem nenhuma informação, o peso é 1.
 - Os editais variam muito: **sempre confira**. Se o app não achar o conteúdo, informe as páginas dele, cole o texto ou use **a ajuda de uma IA**: o app monta o pedido, você leva à IA que preferir com o PDF e cola a resposta.
 - Ler o mesmo edital de novo não repete nada. Comparar uma retificação com o edital anterior ainda não existe.

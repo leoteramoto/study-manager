@@ -128,6 +128,7 @@ export function PaginaEdital() {
         <PassoCargo
           cargos={passo.cargos}
           atual={null}
+          semMaterias={passo.lido.cargosSemMaterias}
           onEscolher={(cargo) => {
             escolherCargo(passo.lido, passo.cargos, cargo)
           }}
@@ -137,6 +138,7 @@ export function PaginaEdital() {
         <PassoCargo
           cargos={passo.escolha.cargos}
           atual={passo.escolha.cargo}
+          semMaterias={passo.escolha.lido.cargosSemMaterias}
           onEscolher={(cargo) => {
             const { escolha } = passo
             // O mesmo cargo volta à conferência como estava.

@@ -14,12 +14,14 @@ import {
   lerLinhaTopico,
   type TopicoLido,
 } from './itens'
-import { type ConteudoEdital, lerConteudo, materiasDoCargo } from './leitura'
+import { type ConteudoEdital, lerConteudo, type MateriaEdital, materiasDoCargo } from './leitura'
 import type { LinhaEdital } from './linhas'
 import { sugerirNome, sugerirSigla } from './nomes'
-import { type DadosProva, lerProva, questoesDoCargo } from './prova'
+import { blocoDe, type DadosProva, lerProva, type QuestoesDoCargo, questoesDoCargo } from './prova'
 
 export interface EditalLido {
+  /** Números dos cargos citados no edital que ficaram sem matérias. */
+  cargosSemMaterias: number[]
   conteudo: ConteudoEdital
   prova: DadosProva
   sigla: string
@@ -70,7 +72,85 @@ export function lerEditalEmTexto(
         true,
       )
     : lerConteudo(linhas)
-  return { conteudo, prova: lerProva(linhas), sigla: sugerirSigla(linhas) }
+  return {
+    conteudo,
+    prova: lerProva(linhas),
+    sigla: sugerirSigla(linhas),
+    cargosSemMaterias: cargosSemMaterias(linhas, conteudo.materias),
+  }
+}
+
+/** "CARGO 303: …" aparece no edital, mas não no conteúdo lido. */
+function cargosSemMaterias(
+  linhas: readonly LinhaEdital[],
+  materias: readonly MateriaEdital[],
+): number[] {
+  const numerosDe = (textos: readonly string[]) =>
+    new Set(
+      textos.flatMap((texto) => {
+        const achado = /^(?:CARGO|EMPREGO)S?\s+(\d{1,3})(?:\s+[AE]\s+(\d{1,3}))?\s*[:–-]/.exec(
+          texto,
+        )
+        if (!achado) return []
+        const de = Number(achado[1])
+        const ate = Number(achado[2] ?? achado[1])
+        return Array.from({ length: Math.max(0, ate - de) + 1 }, (_, i) => de + i)
+      }),
+    )
+  const lidos = numerosDe(materias.flatMap(({ cargo }) => cargo))
+  if (lidos.size === 0) return []
+  const citados = numerosDe(linhas.map((linha) => linha.texto.replace(/^\d+(?:\.\d+)+\.?\s+/, '')))
+  return [...citados].filter((numero) => !lidos.has(numero)).sort((a, b) => a - b)
+}
+
+/** Acima disso, é provável que duas matérias tenham vindo juntas. */
+const MUITOS_TOPICOS = 120
+
+/** O que não fecha no cargo escolhido (RN111). */
+function avisosDoCargo(
+  doCargo: readonly MateriaEdital[],
+  todas: readonly MateriaEdital[],
+  numeros: QuestoesDoCargo,
+  prova: DadosProva,
+): string[] {
+  const avisos: string[] = []
+  const soma = Math.round(
+    numeros.materias.reduce((total, n) => total + (n.questoes ?? n.estimativa ?? 0), 0),
+  )
+  const { total } = numeros
+  if (soma === 0) {
+    const cita = total !== null || prova.pagina !== null
+    const onde = prova.pagina === null ? '' : ` (página ${String(prova.pagina)})`
+    avisos.push(
+      cita
+        ? `O edital fala do número de questões${onde}, mas não consegui ligar às matérias. Elas começam com peso 1: confira no edital e preencha.`
+        : 'Não achei o número de questões no edital: todas as matérias começam com peso 1.',
+    )
+  } else if (total !== null && soma < total) {
+    avisos.push(
+      `Achei ${String(soma)} das ${String(total)} questões da prova. Confira no edital o que falta.`,
+    )
+  } else if (total !== null && soma > total) {
+    avisos.push(
+      `As questões somam ${String(soma)}, mais que as ${String(total)} da prova. Confira no edital.`,
+    )
+  }
+  const partes = (materias: readonly MateriaEdital[]) =>
+    new Set(materias.map(({ bloco }) => blocoDe(bloco ?? '')))
+  const [daqui, doEdital] = [partes(doCargo), partes(todas)]
+  // Com matérias fora de qualquer parte, não dá para saber o que falta.
+  const separado = !daqui.has(null)
+  if (separado && doEdital.has('especifico') && !daqui.has('especifico')) {
+    avisos.push(
+      'Este cargo veio sem as matérias específicas. Elas podem estar em outro cargo da lista: confira no edital.',
+    )
+  }
+  if (separado && doEdital.has('geral') && !daqui.has('geral')) {
+    avisos.push(
+      'Este cargo veio sem as matérias gerais. Elas podem estar em outro cargo da lista: confira no edital.',
+    )
+  }
+  return avisos
 }
 
 /** Peso dentro de 0,1 a 100, com uma casa. */
@@ -82,7 +162,8 @@ export function limitarPeso(valor: number): number {
 export function conferirCargo(lido: EditalLido, cargo: readonly string[] | null): Conferencia {
   const { conteudo, prova } = lido
   const doCargo = materiasDoCargo(conteudo.materias, cargo)
-  const { materias: numeros, semMateria } = questoesDoCargo(prova, doCargo, cargo)
+  const questoesLidas = questoesDoCargo(prova, doCargo, cargo)
+  const { materias: numeros, semMateria } = questoesLidas
   const maior = Math.max(
     0,
     ...numeros.map((n) => (n.questoes ?? n.estimativa ?? 0) * n.pesoQuestao),
@@ -99,7 +180,12 @@ export function conferirCargo(lido: EditalLido, cargo: readonly string[] | null)
       avisos.push(`A numeração do edital pula (${materia.saltos.join(', ')}). Confira os tópicos.`)
     }
     if (base === null && maior > 0) {
-      avisos.push('O edital não informa as questões desta matéria: peso 1.')
+      avisos.push('Não achei as questões desta matéria: peso 1.')
+    }
+    if (materia.itens.length > MUITOS_TOPICOS) {
+      avisos.push(
+        `São ${String(materia.itens.length)} itens: pode haver mais de uma matéria aqui. Para separar, escreva "# Nome" numa linha dos tópicos.`,
+      )
     }
     const { itens, bloco, pagina, texto, introducao, observacao } = materia
     const complemento = [descricao, introducao, observacao].filter((t) => t !== null).join(' ')
@@ -126,12 +212,10 @@ export function conferirCargo(lido: EditalLido, cargo: readonly string[] | null)
     descontoPorErro: prova.descontoPorErro,
     materias,
     avisos: [
-      ...(maior === 0
-        ? ['O edital não informa o número de questões: todas as matérias começam com peso 1.']
-        : []),
-      ...(numeros.some((n) => n.estimativa !== null)
+      ...avisosDoCargo(doCargo, conteudo.materias, questoesLidas, prova),
+      ...(numeros.some((n) => n.questoes === null && n.estimativa !== null)
         ? [
-            'O edital só informa o total de questões de cada parte da prova. O peso foi dividido por igual entre as matérias da parte: ajuste se quiser.',
+            'O edital só informa o total de questões de algumas partes da prova. O peso foi dividido por igual entre as matérias da parte: ajuste se quiser.',
           ]
         : []),
       ...semMateria.map(
@@ -145,7 +229,9 @@ export function conferirCargo(lido: EditalLido, cargo: readonly string[] | null)
 
 /** "MÓDULO I – CONHECIMENTOS BÁSICOS" → "Conhecimentos básicos". */
 function sugerirBloco(bloco: string): string {
-  const nome = bloco.replace(/^M[ÓO]DULO\s+\S+\s*[-–—:]?\s*/i, '').toLowerCase()
+  const inteiro = bloco.replace(/^M[ÓO]DULO\s+\S+\s*[-–—:]?\s*/i, '').toLowerCase()
+  const nome =
+    inteiro.length > TAMANHO_MAXIMO_BLOCO ? inteiro.replace(/\s+para\s+os?\s.*$/, '') : inteiro
   return (nome.charAt(0).toUpperCase() + nome.slice(1)).slice(0, TAMANHO_MAXIMO_BLOCO)
 }
 

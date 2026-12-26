@@ -41,6 +41,7 @@ function relacao(a: Numero | null, b: Numero, principal: number): Relacao {
   return primeiro >= 1 && primeiro <= principal + 1 ? 'salto' : null
 }
 
+const INTRODUCAO_LONGA = 200
 const NUMERO = /(^|\s)(\d{1,2}(?:\.\d{1,2})*)\.?(?=\s+\S)/g
 const ABREVIACAO = /(?:^|[\s(])(?:arts?|n|nº|inc|cap|dr|dra|prof|p|fl|vol|ed)\.$/i
 const INICIO_FRASE = /^["“'(]?\p{Lu}/u
@@ -75,7 +76,7 @@ function lerNumerados(texto: string): ItensLidos {
     // Sem pontuação antes, só um subitem em sequência e com maiúscula é aceito.
     const aceito =
       tipo === 'sequencia'
-        ? aposFrase || (numero.length > 1 && maiuscula)
+        ? aposFrase || (numero.length > 1 && maiuscula) || /^[-–—]\s+\p{Lu}/u.test(depois)
         : tipo === 'salto' && aposFrase && maiuscula
     if (!aceito) continue
     fechar(posicao)
@@ -117,12 +118,17 @@ export function lerItens(conteudo: string): ItensLidos {
   if (lidos.itens.length === 0 || (lidos.itens.length === 1 && (lidos.introducao ?? '') !== '')) {
     lidos = { itens: lerCorrido(texto), introducao: null, observacao: null, saltos: [] }
   }
+  // Um trecho longo antes do item 1 é conteúdo: vira tópico, não só descrição.
+  if ((lidos.introducao ?? '').length > INTRODUCAO_LONGA) {
+    lidos.itens.unshift(...lerCorrido(lidos.introducao ?? ''))
+    lidos.introducao = null
+  }
   return {
     ...lidos,
     introducao: lidos.introducao && semPontoFinal(lidos.introducao),
     observacao: observacao?.[1] ?? null,
     itens: lidos.itens
-      .map((item) => ({ ...item, titulo: semPontoFinal(item.titulo) }))
+      .map((item) => ({ ...item, titulo: semPontoFinal(item.titulo.replace(/^\s*[-–—]\s+/, '')) }))
       .filter((item) => item.titulo !== ''),
   }
 }

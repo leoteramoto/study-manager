@@ -226,6 +226,8 @@ Pode fazer **sem perguntar**:
 - **Nunca perder texto calado:** o que não entra em nenhuma matéria aparece em "soltas". Mudou uma regra do leitor? Rode-o também em editais reais: os testes usam trechos curtos, e nenhum edital fica no repositório.
 - **pdf.js:** build `legacy`, importado só ao escolher um PDF (`src/lib/pdf.ts`). Fica fora do pré-cache (1,8 MB) e entra no cache `leitor-pdf` no primeiro uso. O worker é do próprio app; a CSP não mudou.
 - **`casarPorTitulo`:** o PDF não traz ids, então tópicos iguais são achados pelo título na mesma matéria. No JSON continua valendo o `id`.
+- **Melhorias do leitor (2026-12-26, sem mudar dados):** `formatos.test.ts` tem um trecho fictício de cada formato novo (FCC, TJSP, FUNDATEC, cargos com código, bloco que diz o cargo, questões em frase, número do bloco ou do grupo). `prova.ts` escolhe o quadro pelo nível e pelo nome do cargo, e o total do próprio quadro vale mais que o do texto. `avisosDoCargo` (`conferencia.ts`) só fala em parte faltando quando todas as matérias do cargo têm parte conhecida, para não dar alarme falso.
+- **Limites conhecidos do leitor:** edital em duas ou três colunas (Diário Oficial), prefeituras com muitos cargos e conteúdo por nível, e quadros de questões que mudam por cargo sem dizer de qual são. Nesses casos ele avisa ou deixa em branco.
 - **E2E:** `tests/e2e/apoio/pdf.ts` gera um edital fictício.
 
 ## Pendências conhecidas

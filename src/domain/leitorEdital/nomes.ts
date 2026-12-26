@@ -7,13 +7,34 @@ const PALAVRAS_FRACAS = new Set(
 )
 
 function palavras(nome: string): string[] {
-  return nome
-    .replace(/\(.*?\)/g, ' ')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((palavra) => palavra !== '' && !PALAVRAS_FRACAS.has(palavra))
+  return (
+    nome
+      .replace(/\(.*?\)/g, ' ')
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((palavra) => palavra !== '' && !PALAVRAS_FRACAS.has(palavra))
+      // "Banco de Dados" e "Bancos de Dados" são a mesma matéria.
+      .map((palavra) => (palavra.length > 4 ? palavra.replace(/s$/, '') : palavra))
+  )
+}
+
+/** Todas as palavras de `nome` estão em `texto`, em qualquer ordem. */
+export function contemNome(texto: string, nome: string): boolean {
+  const [noTexto, doNome] = [new Set(palavras(texto)), palavras(nome)]
+  return doNome.length > 0 && doNome.every((palavra) => noTexto.has(palavra))
+}
+
+export function comecaCom(texto: string, nome: string): boolean {
+  const inicio = palavras(nome).join(' ')
+  return inicio !== '' && `${palavras(texto).join(' ')} `.startsWith(`${inicio} `)
+}
+
+/** O nome aparece inteiro no texto: "Professor I" não está em "Professor II". */
+export function citaNome(texto: string, nome: string): boolean {
+  const procurado = palavras(nome).join(' ')
+  return procurado !== '' && ` ${palavras(texto).join(' ')} `.includes(` ${procurado} `)
 }
 
 /** De 0 (nada a ver) a 1 (iguais, sem contar acentos e "noções de"). */
@@ -82,12 +103,13 @@ export function sugerirNome(original: string): NomeSugerido {
   const corte = Math.max(trecho.lastIndexOf(', '), trecho.lastIndexOf(' e '))
   const nome = trecho
     .slice(0, corte > 15 ? corte : trecho.lastIndexOf(' ') > 0 ? trecho.lastIndexOf(' ') : 60)
+    .replace(/\s*\([^)]*$/, '')
     .replace(/[\s,:–-]+$/, '')
   return { nome, descricao: inteiro.slice(0, TAMANHO_MAXIMO_DESCRICAO), ...comum }
 }
 
 const NAO_SIGLAS = new Set(
-  'MEC DGP GERAL ANALISTA TECNICO AUDITOR ESTADO CONCURSO PUBLICO CEBRASPE FGV FCC VUNESP IBFC AOCP IDIB IDECAN IADES IBADE QUADRIX CONSULPLAN FUNDATEC CESGRANRIO SELECON DE DO DA CPF RG PCD ANEXO EDITAL NBR CNPJ DOU UF AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
+  'MEC DGP TAF CNJ CR GERAL ANALISTA TECNICO AUDITOR ESTADO CONCURSO PUBLICO CEBRASPE FGV FCC VUNESP IBFC AOCP IDIB IDECAN IADES IBADE QUADRIX CONSULPLAN FUNDATEC CESGRANRIO SELECON DE DO DA CPF RG PCD ANEXO EDITAL NBR CNPJ DOU UF AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
     ' ',
   ),
 )
