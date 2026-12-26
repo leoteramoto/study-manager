@@ -87,7 +87,7 @@ describe('cadastrar pelo edital', () => {
     const lista = screen.getByRole('list', { name: 'Matérias do edital' })
     expect(within(lista).getAllByRole('checkbox')).toHaveLength(2)
     expect(screen.queryByText('Arquivologia')).not.toBeInTheDocument()
-    expect(screen.getByText(/2 matérias e 5 tópicos/)).toBeInTheDocument()
+    expect(screen.getByText(/2 matérias e 4 tópicos/)).toBeInTheDocument()
 
     // Questões mudam o peso.
     const [questoes] = within(lista).getAllByLabelText('Questões') as [HTMLElement]
@@ -195,7 +195,9 @@ describe('cadastrar pelo edital', () => {
     await usuario.click(topicos)
     await usuario.type(topicos, '{End}\n# Direito Penal\nOfício')
     await usuario.tab()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Já existe outra matéria')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Este edital traz duas matérias com este nome',
+    )
     expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled()
 
     const lista = screen.getByRole('list', { name: 'Matérias do edital' })
@@ -211,14 +213,27 @@ describe('cadastrar pelo edital', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
     expect(within(lista).getAllByRole('checkbox')).toHaveLength(2)
-    // Ofício, o nome da matéria juntada e o tópico dela.
-    expect(screen.getByText(/2 matérias e 5 tópicos/)).toBeInTheDocument()
+    // Mesmo nome: ficam só os tópicos das duas, sem o nome virar tópico.
+    expect(screen.getByText(/2 matérias e 4 tópicos/)).toBeInTheDocument()
 
     await usuario.type(screen.getByLabelText('Desconto por erro'), '2')
     await usuario.type(screen.getByLabelText('Nome do concurso'), 'X')
     await usuario.type(screen.getByLabelText('Sigla'), 'X')
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('de 0 a 1')
+  })
+
+  it('duas matérias com o mesmo nome no edital: junta com um clique', async () => {
+    const usuario = abrir()
+    await colar(
+      usuario,
+      'LÍNGUA PORTUGUESA: 1 Textos. 2 Crase.\n\nDIREITO: 1 Atos.\n\nLÍNGUA PORTUGUESA: 1 Crase. 2 Estilo.',
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('Este edital traz duas matérias')
+    await usuario.click(screen.getByRole('button', { name: 'Juntar as duas' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText(/2 matérias e 4 tópicos/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Juntar as duas' })).not.toBeInTheDocument()
   })
 
   it('não achou o conteúdo: aceita as páginas ou a resposta da IA', async () => {

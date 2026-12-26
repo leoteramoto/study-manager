@@ -16,7 +16,8 @@ import { type AnaliseEdital, analisarEdital, type Edital } from '@/domain/edital
 import {
   aplicarTopicosDigitados,
   type Conferencia,
-  juntarComAnterior,
+  juntarMaterias,
+  nomesRepetidos,
   type MateriaConferencia,
   montarEdital,
   parteDaMeta,
@@ -63,6 +64,10 @@ export function PassoConferencia({ conferencia, onConcluir }: Props) {
       : ativos.find((objetivo) => objetivo.id === digitados.objetivoId)
 
   const problemas = useMemo(() => problemasDaConferencia(materias), [materias])
+  const repetidas = useMemo(() => nomesRepetidos(materias), [materias])
+  const juntar = (chave: number, destino: MateriaConferencia | undefined) => {
+    if (destino) setMaterias((atuais) => juntarMaterias(atuais, chave, destino.chave))
+  }
   const incluidas = materias.filter((m) => m.incluir)
   const totalTopicos = incluidas.reduce((soma, m) => soma + m.topicos.length, 0)
 
@@ -160,8 +165,15 @@ export function PassoConferencia({ conferencia, onConcluir }: Props) {
                 setMaterias((atuais) => aplicarTopicosDigitados(atuais, materia.chave, texto))
               }}
               onJuntar={() => {
-                setMaterias((atuais) => juntarComAnterior(atuais, materia.chave))
+                juntar(materia.chave, materias[indice - 1])
               }}
+              onJuntarIgual={
+                repetidas.has(materia.chave)
+                  ? () => {
+                      juntar(materia.chave, repetidas.get(materia.chave))
+                    }
+                  : null
+              }
             />
           ))}
         </ul>

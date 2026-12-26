@@ -108,7 +108,8 @@ export function CamposConcurso({ objetivos, existente, valores, onMudar }: Props
             }}
           />
           <p id={`${id}-desconto-dica`} className="text-sm text-muted-foreground">
-            Quantos acertos cada erro anula, de 0 a 1. Vazio se não houver.
+            Quantos pontos cada resposta errada tira. Se um erro anula um acerto, digite 1; se
+            quatro erros anulam um acerto, 0,25. Se errar não tira pontos, deixe vazio.
           </p>
         </div>
       </CardContent>

@@ -177,7 +177,8 @@ export function DialogoObjetivo({ objetivo, onFechar }: Props) {
                 }}
               />
               <p id={`${id}-desconto-dica`} className="text-sm text-muted-foreground">
-                Quantos acertos cada erro anula, de 0 a 1.
+                Quantos pontos cada resposta errada tira. Se um erro anula um acerto, digite 1; se
+                quatro erros anulam um acerto, 0,25. Se errar não tira pontos, deixe vazio.
               </p>
               {erros.descontoPorErro && (
                 <p id={`${id}-desconto-erro`} className="text-sm text-destructive">

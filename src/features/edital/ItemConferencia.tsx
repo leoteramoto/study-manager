@@ -29,6 +29,8 @@ interface Props {
   onMudar: (materia: MateriaConferencia) => void
   onTopicos: (texto: string) => void
   onJuntar: () => void
+  /** Junta com a outra de mesmo nome; `null` quando o nome não se repete. */
+  onJuntarIgual: (() => void) | null
 }
 
 /** Uma matéria lida do edital, com tudo editável antes de gravar (RN111). */
@@ -40,6 +42,7 @@ export function ItemConferencia({
   onMudar,
   onTopicos,
   onJuntar,
+  onJuntarIgual,
 }: Props) {
   const id = useId()
   const [aberto, setAberto] = useState(false)
@@ -112,6 +115,13 @@ export function ItemConferencia({
               {problema !== null && (
                 <li role="alert" className="text-destructive">
                   {problema}
+                </li>
+              )}
+              {onJuntarIgual && (
+                <li className="py-1">
+                  <Button variant="outline" size="sm" onClick={onJuntarIgual}>
+                    Juntar as duas
+                  </Button>
                 </li>
               )}
               {avisos.map((aviso) => (

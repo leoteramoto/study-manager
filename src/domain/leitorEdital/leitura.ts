@@ -369,7 +369,10 @@ export function listarCargos(materias: readonly MateriaEdital[]): string[][] {
 
 /** "… PARA OS CARGOS DE NÍVEL MÉDIO" → "NÍVEL MÉDIO"; `null` = para todos. */
 function restricaoDoBloco(bloco: string | null): string | null {
-  const alvo = /PARA\s+OS?\s+(?:CARGOS?|EMPREGOS?)\s+(?:DE\s+)?(.+)$/i.exec(bloco ?? '')?.[1]
+  const alvo =
+    /PARA\s+(?:OS?|TODAS\s+AS\s+[ÁA]REAS\s+DOS?)\s+(?:CARGOS?|EMPREGOS?)\s+(?:DE\s+)?(.+)$/i.exec(
+      bloco ?? '',
+    )?.[1]
   return alvo ? alvo.toUpperCase() : null
 }
 
@@ -380,9 +383,21 @@ export function materiasDoCargo(
 ): MateriaEdital[] {
   const nome = (escolhido ?? []).join(' ').toUpperCase()
   const numero = Number(/^(?:CARGO|EMPREGO)\s+(\d+)/.exec(nome)?.[1] ?? Number.NaN)
+  // "CARGOS 2 A 17: PERITO" com um cargo 15 que é escrivão: o nome desfaz a
+  // dúvida, se ele aparecer em algum dos cargos numerados.
+  const numerados = materias
+    .map(({ cargo }) => (cargo[0] ?? '').toUpperCase())
+    .filter((titulo) => /^(?:CARGO|EMPREGO)\s+\d/.test(titulo))
+  const deOutro = (titulo: string) => {
+    const alvo = /^[^:]+:\s*(.+)$/.exec(titulo.toUpperCase())?.[1]
+    return (
+      alvo !== undefined && !nome.includes(alvo) && numerados.some((outro) => outro.includes(alvo))
+    )
+  }
   const dele = materias.filter(({ cargo }) => {
-    const faixa = faixaDeCargos(cargo[0] ?? '')
-    if (faixa && numero >= faixa.de && numero <= faixa.ate) return true
+    const titulo = cargo[0] ?? ''
+    const faixa = faixaDeCargos(titulo)
+    if (faixa && numero >= faixa.de && numero <= faixa.ate) return !deOutro(titulo)
     return cargo.every((parte, i) => parte === escolhido?.[i])
   })
   // Básicas de cada nível ou cargo: ficam as que citam o escolhido, no nome dele

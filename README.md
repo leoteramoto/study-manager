@@ -67,7 +67,7 @@ Aqui ficam os **objetivos** (ex.: "Polícia Federal", sigla `PF`), as **matéria
 - Uma matéria nova já entra nas do mês; desmarque **Estudar neste mês** para deixá-la de fora.
 - **Peso:** de 0,1 a 100, com vírgula ou ponto; valores com mais de uma casa são arredondados (`1,25` vira `1,3`). Zero, negativo ou campo vazio voltam ao último valor. Só as matérias do mês têm peso.
 - Nada é excluído: objetivos e matérias são **arquivados**. Arquivar um objetivo arquiva as matérias dele, e matérias arquivadas saem do mês. Para vê-los, ative **Mostrar arquivados**. Desarquivar um objetivo traz as matérias de volta; uma matéria só pode ser desarquivada se o objetivo dela estiver ativo.
-- Ao criar ou editar um objetivo, dá para informar a **data da prova** e o **desconto por erro** (quantos acertos cada erro anula, de 0 a 1). Os dois são opcionais.
+- Ao criar ou editar um objetivo, dá para informar a **data da prova** e o **desconto por erro** (quantos pontos cada resposta errada tira: 1 se um erro anula um acerto, 0,25 se quatro erros anulam um, vazio se errar não tira). Os dois são opcionais.
 
 ### Cronômetro
 
@@ -113,6 +113,7 @@ Em **Matérias → Cadastrar pelo edital**, o app lê o PDF do edital e monta as
 3. **Confira.** Dá para desmarcar matérias, mudar nomes, tópicos, questões, pesos, data da prova e desconto por erro. O texto original fica ao lado para comparar, e o app avisa onde vale olhar com mais atenção. Uma linha `# Nome` nos tópicos começa outra matéria.
 4. **Veja o que vai mudar e importe.** Nada é gravado antes disso. Uma matéria parecida que você já tem é sugerida: se for a mesma, ela mantém todo o tempo estudado.
 
+- **Nome repetido:** se o edital traz duas matérias com o mesmo nome (por exemplo, nos básicos e nos específicos), clique em **Juntar as duas**, mude o nome de uma ou desmarque uma. O mesmo nome em outro concurso não é problema: a sigla separa.
 - **Peso** = número de questões × peso de cada questão. Se o edital só dá o total de cada parte da prova, o peso é dividido por igual e o app avisa. Sem nenhuma informação, o peso é 1.
 - Os editais variam muito: **sempre confira**. Se o app não achar o conteúdo, informe as páginas dele, cole o texto ou use **a ajuda de uma IA**: o app monta o pedido, você leva à IA que preferir com o PDF e cola a resposta.
 - Ler o mesmo edital de novo não repete nada. Comparar uma retificação com o edital anterior ainda não existe.

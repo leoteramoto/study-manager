@@ -204,32 +204,57 @@ export function aplicarTopicosDigitados(
   })
 }
 
-/** Junta a matéria com a que está logo antes, para um título lido a mais. */
-export function juntarComAnterior(
+/**
+ * Junta a matéria `chave` na matéria `destino`. Com nomes diferentes (um título
+ * lido a mais), o nome vira tópico; com nomes iguais, os tópicos repetidos saem.
+ */
+export function juntarMaterias(
   materias: readonly MateriaConferencia[],
   chave: number,
+  destino: number,
 ): MateriaConferencia[] {
-  const indice = materias.findIndex((m) => m.chave === chave)
-  const anterior = materias[indice - 1]
-  const atual = materias[indice]
-  if (!anterior || !atual) return [...materias]
-  const questoes =
-    anterior.questoes === null && atual.questoes === null
-      ? null
-      : (anterior.questoes ?? 0) + (atual.questoes ?? 0)
-  const peso =
-    anterior.peso === null && atual.peso === null
-      ? null
-      : limitarPeso((anterior.peso ?? 0) + (atual.peso ?? 0))
+  const alvo = materias.find((m) => m.chave === destino)
+  const atual = materias.find((m) => m.chave === chave)
+  if (!alvo || !atual || alvo === atual) return [...materias]
+  const mesmoNome = chaveNome(alvo.nome) === chaveNome(atual.nome)
+  const jaTem = new Set(alvo.topicos.map((t) => chaveNome(t.titulo)))
+  const soma = (a: number | null, b: number | null) =>
+    a === null && b === null ? null : (a ?? 0) + (b ?? 0)
+  const peso = soma(alvo.peso, atual.peso)
   const junta: MateriaConferencia = {
-    ...anterior,
+    ...alvo,
     itens: null,
-    topicos: [...anterior.topicos, { codigo: null, titulo: atual.nome }, ...atual.topicos],
-    original: [anterior.original, atual.nome, atual.original].filter(Boolean).join('\n'),
-    questoes,
-    peso,
+    topicos: [
+      ...alvo.topicos,
+      ...(mesmoNome
+        ? atual.topicos.filter((t) => !jaTem.has(chaveNome(t.titulo)))
+        : [{ codigo: null, titulo: atual.nome }, ...atual.topicos]),
+    ],
+    original: [alvo.original, atual.nome, atual.original].filter(Boolean).join('\n'),
+    questoes: soma(alvo.questoes, atual.questoes),
+    peso: peso === null ? null : limitarPeso(peso),
   }
-  return materias.flatMap((m, i) => (i === indice ? [] : i === indice - 1 ? [junta] : [m]))
+  return materias.flatMap((m) => (m === atual ? [] : m === alvo ? [junta] : [m]))
+}
+
+function chaveNome(nome: string): string {
+  return chaveComparacao(normalizarNome(nome))
+}
+
+/** Matérias incluídas com o nome de outra que vem antes na lista → a outra. */
+export function nomesRepetidos(
+  materias: readonly MateriaConferencia[],
+): Map<number, MateriaConferencia> {
+  const vistas = new Map<string, MateriaConferencia>()
+  const repetidas = new Map<number, MateriaConferencia>()
+  for (const materia of materias) {
+    const nome = chaveNome(materia.nome)
+    if (!materia.incluir || nome === '') continue
+    const outra = vistas.get(nome)
+    if (outra) repetidas.set(materia.chave, outra)
+    else vistas.set(nome, materia)
+  }
+  return repetidas
 }
 
 /** Quanto da meta do mês cabe a cada matéria incluída, em % (RN09, RN112). */
@@ -248,23 +273,26 @@ export function problemasDaConferencia(
   materias: readonly MateriaConferencia[],
 ): Map<number, string> {
   const problemas = new Map<number, string>()
-  const vistas = new Set<string>()
+  const repetidas = nomesRepetidos(materias)
   for (const { chave, incluir, nome, topicos } of materias) {
     if (!incluir) continue
     const limpo = normalizarNome(nome)
-    const comparado = chaveComparacao(limpo)
+    const outra = repetidas.get(chave)
     if (limpo === '') problemas.set(chave, 'Informe o nome.')
     else if (limpo.length > TAMANHO_MAXIMO_NOME) {
       problemas.set(chave, `O nome deve ter no máximo ${String(TAMANHO_MAXIMO_NOME)} caracteres.`)
-    } else if (vistas.has(comparado)) {
-      problemas.set(chave, 'Já existe outra matéria com esse nome: mude o nome ou desmarque uma.')
+    } else if (outra) {
+      const onde = outra.pagina === null ? '' : ` (a outra está na página ${String(outra.pagina)})`
+      problemas.set(
+        chave,
+        `Este edital traz duas matérias com este nome${onde}. Junte as duas, mude o nome de uma ou desmarque uma.`,
+      )
     } else if (topicos.some((t) => t.titulo.length > LIMITES_TOPICO.titulo)) {
       problemas.set(
         chave,
         `Há um tópico com mais de ${String(LIMITES_TOPICO.titulo)} caracteres: divida-o em duas linhas.`,
       )
     }
-    vistas.add(comparado)
   }
   return problemas
 }

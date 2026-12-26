@@ -3,7 +3,8 @@ import {
   aplicarTopicosDigitados,
   type Conferencia,
   conferirCargo,
-  juntarComAnterior,
+  juntarMaterias,
+  nomesRepetidos,
   lerEditalEmTexto,
   type MateriaConferencia,
   montarEdital,
@@ -274,6 +275,34 @@ describe('cargos e matérias', () => {
     const base = ler(NUMERADO).conteudo.materias.slice(0, 1)
     const propria = base.map((m) => ({ ...m, cargo: ['X'] }))
     expect(materiasDoCargo([...base, ...propria], ['X'])).toEqual(propria)
+  })
+
+  it('a faixa de números não traz as básicas de um cargo para outro', () => {
+    const { conteudo } = ler(`CONTEÚDO PROGRAMÁTICO
+
+CARGOS 2 A 4: PERITO
+
+CONHECIMENTOS BÁSICOS PARA TODAS AS ÁREAS DO CARGO DE PERITO
+
+LÍNGUA PORTUGUESA: 1 Textos. 2 Crase.
+
+CARGO 2: PERITO – ÁREA 1
+
+CONHECIMENTOS ESPECÍFICOS
+
+CONTABILIDADE: 1 Balanço. 2 Custos.
+
+CARGO 4: ESCRIVÃO
+
+CONHECIMENTOS ESPECÍFICOS
+
+LÍNGUA PORTUGUESA: 1 Textos. 2 Ortografia.`)
+    expect(nomes(materiasDoCargo(conteudo.materias, ['CARGO 2: PERITO – ÁREA 1']))).toEqual([
+      'LÍNGUA PORTUGUESA',
+      'CONTABILIDADE',
+    ])
+    const doEscrivao = materiasDoCargo(conteudo.materias, ['CARGO 4: ESCRIVÃO'])
+    expect(doEscrivao.map((m) => m.itens.map((i) => i.titulo))).toEqual([['Textos', 'Ortografia']])
   })
 
   it('separa as matérias em romanos e os títulos em várias linhas', () => {
@@ -578,11 +607,35 @@ describe('conferência', () => {
     // Depois de mexer à mão, o nível não refaz os tópicos.
     expect(mudarDetalhe(separadas[0] as MateriaConferencia, 1)).toBe(separadas[0])
 
-    const [junta, ...resto] = juntarComAnterior([portugues, ingles], ingles.chave)
+    const [junta, ...resto] = juntarMaterias([portugues, ingles], ingles.chave, portugues.chave)
     expect(resto).toEqual([])
     expect(junta).toMatchObject({ nome: 'Língua Portuguesa', questoes: 14, peso: 14 })
     expect(junta?.topicos).toHaveLength(portugues.topicos.length + 1 + ingles.topicos.length)
-    expect(juntarComAnterior([portugues], portugues.chave)).toEqual([portugues])
+    expect(juntarMaterias([portugues], portugues.chave, 99)).toEqual([portugues])
+  })
+
+  it('junta duas matérias de mesmo nome sem repetir os tópicos', () => {
+    const [basica] = conferir(COM_QUADRO).materias as [MateriaConferencia]
+    const topico = (titulo: string) => ({ codigo: null, titulo })
+    const lista: MateriaConferencia[] = [
+      { ...basica, chave: 1, pagina: 39, peso: null, topicos: [topico('Crase'), topico('Verbo')] },
+      { ...basica, chave: 2, nome: 'Direito', topicos: [topico('Atos')] },
+      {
+        ...basica,
+        chave: 3,
+        nome: 'LÍNGUA portuguesa',
+        peso: 1.5,
+        topicos: [topico('CRASE'), topico('Estilo')],
+      },
+    ]
+    expect(problemasDaConferencia(lista).get(3)).toContain('a outra está na página 39')
+    const outra = nomesRepetidos(lista).get(3)
+    expect(outra?.chave).toBe(1)
+    const juntas = juntarMaterias(lista, 3, 1)
+    expect(juntas.map((m) => m.chave)).toEqual([1, 2])
+    expect(juntas[0]?.topicos.map((t) => t.titulo)).toEqual(['Crase', 'Verbo', 'Estilo'])
+    expect(juntas[0]?.peso).toBe(1.5)
+    expect(problemasDaConferencia(juntas).size).toBe(0)
   })
 
   it('aponta nome vazio, longo, repetido e tópico longo só nas incluídas', () => {
