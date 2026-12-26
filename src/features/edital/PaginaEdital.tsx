@@ -10,7 +10,7 @@ import {
   type EditalLido,
   lerEditalEmTexto,
 } from '@/domain/leitorEdital/conferencia'
-import { listarCargos } from '@/domain/leitorEdital/leitura'
+import { listarCargos, rotuloDoCargo } from '@/domain/leitorEdital/leitura'
 import { type LinhaEdital, linhasDeTexto, montarLinhas } from '@/domain/leitorEdital/linhas'
 import { lerPdf } from '@/lib/pdf'
 import { useExecutar } from '@/lib/useExecutar'
@@ -23,7 +23,14 @@ type Passo =
   | { tipo: 'arquivo' }
   | { tipo: 'semConteudo'; linhas: LinhaEdital[] }
   | { tipo: 'cargo'; lido: EditalLido; cargos: string[][] }
-  | { tipo: 'conferencia'; conferencia: Conferencia }
+  | {
+      tipo: 'conferencia'
+      conferencia: Conferencia
+      /** `null` quando o edital só tem um cargo ou veio da IA. */
+      escolha: { lido: EditalLido; cargos: string[][]; cargo: string[] } | null
+      /** Escolhendo outro cargo: a conferência fica escondida, com o que já foi mudado. */
+      trocando: boolean
+    }
 
 /** Cadastro das matérias a partir do edital (RF19). Nada é gravado até a confirmação. */
 export function PaginaEdital() {
@@ -41,7 +48,7 @@ export function PaginaEdital() {
     const cargos = listarCargos(lido.conteudo.materias)
     if (lido.conteudo.materias.length === 0) setPasso({ tipo: 'semConteudo', linhas })
     else if (cargos.length > 1) setPasso({ tipo: 'cargo', lido, cargos })
-    else setPasso({ tipo: 'conferencia', conferencia: conferirCargo(lido, cargos[0] ?? null) })
+    else conferir(conferirCargo(lido, cargos[0] ?? null))
   }
 
   const lerArquivo = async (arquivo: File) => {
@@ -60,7 +67,16 @@ export function PaginaEdital() {
   }
 
   const conferir = (conferencia: Conferencia) => {
-    setPasso({ tipo: 'conferencia', conferencia })
+    setPasso({ tipo: 'conferencia', conferencia, escolha: null, trocando: false })
+  }
+
+  const escolherCargo = (lido: EditalLido, cargos: string[][], cargo: string[]) => {
+    setPasso({
+      tipo: 'conferencia',
+      conferencia: conferirCargo(lido, cargo),
+      escolha: { lido, cargos, cargo },
+      trocando: false,
+    })
   }
 
   return (
@@ -111,13 +127,36 @@ export function PaginaEdital() {
       {passo.tipo === 'cargo' && (
         <PassoCargo
           cargos={passo.cargos}
+          atual={null}
           onEscolher={(cargo) => {
-            conferir(conferirCargo(passo.lido, cargo))
+            escolherCargo(passo.lido, passo.cargos, cargo)
+          }}
+        />
+      )}
+      {passo.tipo === 'conferencia' && passo.trocando && passo.escolha && (
+        <PassoCargo
+          cargos={passo.escolha.cargos}
+          atual={passo.escolha.cargo}
+          onEscolher={(cargo) => {
+            const { escolha } = passo
+            // O mesmo cargo volta à conferência como estava.
+            if (cargo === escolha?.cargo) setPasso({ ...passo, trocando: false })
+            else if (escolha) escolherCargo(escolha.lido, escolha.cargos, cargo)
           }}
         />
       )}
       {passo.tipo === 'conferencia' && (
-        <PassoConferencia conferencia={passo.conferencia} onConcluir={concluir} />
+        <div hidden={passo.trocando}>
+          <PassoConferencia
+            key={passo.escolha?.cargo.join('\n') ?? ''}
+            conferencia={passo.conferencia}
+            cargo={passo.escolha ? rotuloDoCargo(passo.escolha.cargo) : null}
+            onTrocarCargo={() => {
+              setPasso({ ...passo, trocando: true })
+            }}
+            onConcluir={concluir}
+          />
+        </div>
       )}
     </>
   )

@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { TriangleAlertIcon } from 'lucide-react'
+import { ArrowLeftIcon, TriangleAlertIcon } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { AvisoErro } from '@/components/AvisoErro'
 import { Button } from '@/components/ui/button'
@@ -30,11 +30,14 @@ import { ItemConferencia } from './ItemConferencia'
 
 interface Props {
   conferencia: Conferencia
+  /** `null` = o edital só tem um cargo. */
+  cargo: string | null
+  onTrocarCargo: () => void
   onConcluir: () => void
 }
 
 /** Conferência do que foi lido, antes de gravar (RN111, RN112). */
-export function PassoConferencia({ conferencia, onConcluir }: Props) {
+export function PassoConferencia({ conferencia, cargo, onTrocarCargo, onConcluir }: Props) {
   const id = useId()
   const objetivos = useLiveQuery(listarObjetivos)
   const cadastradas = useLiveQuery(listarMaterias)
@@ -128,6 +131,15 @@ export function PassoConferencia({ conferencia, onConcluir }: Props) {
           <h2 id={`${id}-materias`} className="text-lg font-semibold">
             Confira as matérias
           </h2>
+          {cargo !== null && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-1">
+              <p className="min-w-0 text-sm wrap-break-word">{cargo}</p>
+              <Button variant="outline" size="sm" onClick={onTrocarCargo}>
+                <ArrowLeftIcon />
+                Trocar cargo
+              </Button>
+            </div>
+          )}
           <p role="status" className="text-sm text-muted-foreground">
             {incluidas.length} {incluidas.length === 1 ? 'matéria' : 'matérias'} e {totalTopicos}{' '}
             {totalTopicos === 1 ? 'tópico' : 'tópicos'}. O peso, que divide as horas do mês, é o

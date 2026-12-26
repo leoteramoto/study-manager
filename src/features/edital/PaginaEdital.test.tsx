@@ -227,6 +227,28 @@ describe('cadastrar pelo edital', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/sigla/i)
   })
 
+  it('troca de cargo sem ler o edital de novo; o atual volta com o que foi mudado', async () => {
+    vi.mocked(lerPdf).mockResolvedValue(paginas(EDITAL))
+    const usuario = abrir()
+    await usuario.upload(screen.getByTestId('pdf-edital'), pdf())
+    await usuario.click(await screen.findByRole('button', { name: 'CARGO 1: AUDITOR' }))
+    await usuario.click(await screen.findByLabelText('Língua Portuguesa'))
+
+    await usuario.click(screen.getByRole('button', { name: 'Trocar cargo' }))
+    expect(screen.queryByRole('button', { name: 'Continuar' })).not.toBeInTheDocument()
+    const atual = screen.getByRole('button', { name: 'CARGO 1: AUDITOR' })
+    expect(atual).toHaveAttribute('aria-current', 'true')
+    await usuario.click(atual)
+    expect(screen.getByLabelText('Língua Portuguesa')).not.toBeChecked()
+
+    await usuario.click(screen.getByRole('button', { name: 'Trocar cargo' }))
+    await usuario.click(screen.getByRole('button', { name: 'CARGO 2: TÉCNICO' }))
+    expect(await screen.findByLabelText('Arquivologia')).toBeChecked()
+    expect(screen.getByLabelText('Língua Portuguesa')).toBeChecked()
+    expect(screen.queryByLabelText('Direito Penal')).not.toBeInTheDocument()
+    expect(lerPdf).toHaveBeenCalledOnce()
+  })
+
   it('duas matérias com o mesmo nome no edital: junta com um clique', async () => {
     const usuario = abrir()
     await colar(

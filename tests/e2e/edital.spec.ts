@@ -21,6 +21,9 @@ test('do PDF às matérias do mês, com os pesos do edital', async ({ page }) =>
   expect(baixados).toEqual([])
 
   await page.getByTestId('pdf-edital').setInputFiles(arquivoPdf())
+  await page.getByRole('button', { name: 'CARGO 2: TÉCNICO' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Arquivologia' })).toBeVisible()
+  await page.getByRole('button', { name: 'Trocar cargo' }).click()
   await page.getByRole('button', { name: 'CARGO 1: AUDITOR' }).click()
   await expect(page.getByLabel('Sigla')).toHaveValue('ORGEX')
   await expect(page.getByLabel('Data da prova')).toHaveValue('2027-04-18')

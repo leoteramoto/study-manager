@@ -109,7 +109,7 @@ Abra uma matéria na tela **Matérias** para ver os assuntos dela, com a % já v
 Em **Matérias → Cadastrar pelo edital**, o app lê o PDF do edital e monta as matérias, os tópicos e os pesos. O arquivo é lido no próprio aparelho e não é enviado a lugar nenhum. O leitor é baixado na primeira vez e depois funciona sem internet.
 
 1. **Escolha o PDF** (até 50 MB) ou cole o texto do conteúdo programático. PDF digitalizado (imagem) ou com senha não dá para ler, e o app avisa.
-2. **Escolha o cargo.** Só vêm as matérias dele, com as comuns a todos.
+2. **Escolha o cargo.** Só vêm as matérias dele, com as comuns a todos. Na conferência, **Trocar cargo** volta a esta escolha sem abrir o edital de novo.
 3. **Confira.** Dá para desmarcar matérias, mudar nomes, tópicos, questões, pesos e data da prova. O texto original fica ao lado para comparar, e o app avisa onde vale olhar com mais atenção. Uma linha `# Nome` nos tópicos começa outra matéria.
 4. **Veja o que vai mudar e importe.** Nada é gravado antes disso. Uma matéria parecida que você já tem é sugerida: se for a mesma, ela mantém todo o tempo estudado.
 
