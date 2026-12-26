@@ -3,13 +3,16 @@ import { ErroNegocio, validarOuFalhar } from './erros'
 import type { Objetivo } from './tipos'
 import {
   calcularTroca,
+  esquemaConcurso,
   esquemaObjetivo,
   esquemaRenomearObjetivo,
   proximaOrdem,
+  type DadosConcurso,
   type DadosObjetivo,
   type Direcao,
 } from '@/domain/cadastro'
 import { siglaEmUso } from '@/domain/codigo'
+import { CAMPOS_NOVOS_OBJETIVO } from '@/domain/migracao'
 
 export async function listarObjetivos(): Promise<Objetivo[]> {
   return db.objetivos.orderBy('ordem').toArray()
@@ -26,9 +29,15 @@ async function obterObjetivo(id: string): Promise<Objetivo> {
   return objetivo
 }
 
+const SEM_CONCURSO: DadosConcurso = { dataProva: null, descontoPorErro: null }
+
 /** Cria um objetivo. A sigla é única no sistema, inclusive entre arquivados (RN01). */
-export async function criarObjetivo(dados: DadosObjetivo): Promise<Objetivo> {
+export async function criarObjetivo(
+  dados: DadosObjetivo,
+  concurso: DadosConcurso = SEM_CONCURSO,
+): Promise<Objetivo> {
   const { nome, sigla } = validarOuFalhar(esquemaObjetivo, dados)
+  const dadosConcurso = validarOuFalhar(esquemaConcurso, concurso)
   return db.transaction('rw', db.objetivos, async () => {
     const todos = await db.objetivos.toArray()
     if (siglaEmUso(todos, sigla)) {
@@ -41,6 +50,8 @@ export async function criarObjetivo(dados: DadosObjetivo): Promise<Objetivo> {
       sigla,
       ordem: proximaOrdem(todos),
       ativo: true,
+      ...CAMPOS_NOVOS_OBJETIVO,
+      ...dadosConcurso,
       criadoEm: agora,
       atualizadoEm: agora,
     }
@@ -105,6 +116,19 @@ export async function arquivarObjetivo(id: string): Promise<void> {
       await db.planejamento.bulkDelete(materias.map((m) => m.id))
     },
   )
+}
+
+/** Grava os dados do concurso (RN62). Sem data da prova não há reta final. */
+export async function definirConcurso(id: string, dados: DadosConcurso): Promise<void> {
+  const concurso = validarOuFalhar(esquemaConcurso, dados)
+  await db.transaction('rw', db.objetivos, async () => {
+    await obterObjetivo(id)
+    await db.objetivos.update(id, {
+      ...concurso,
+      ...(concurso.dataProva === null ? { semanasRetaFinal: null } : {}),
+      atualizadoEm: new Date().toISOString(),
+    })
+  })
 }
 
 /** Desarquiva o objetivo e todas as suas matérias. Elas não voltam ao planejamento. */

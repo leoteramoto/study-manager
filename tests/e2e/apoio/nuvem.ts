@@ -3,6 +3,7 @@
 // localStorage nesta chave; o teste lê e controla o "Drive" por ela.
 import AxeBuilder from '@axe-core/playwright'
 import { type Browser, type BrowserContextOptions, expect, type Page } from '@playwright/test'
+import { concluirGuia } from './telas'
 
 /** Mesma chave de `src/features/nuvem/e2e/destinoE2E.ts`. */
 export const CHAVE_DRIVE = 'study-manager:e2e-destino-falso'
@@ -59,7 +60,7 @@ export async function controlarDrive(page: Page, controle: ControleDriveE2E): Pr
 
 /** Objetivo, matéria no planejamento e um estudo manual (1 registro). */
 export async function prepararDados(page: Page, comLancamento = true) {
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: 'Novo objetivo' }).click()
   const objetivo = page.getByRole('dialog', { name: 'Novo objetivo' })
   await objetivo.getByLabel('Nome').fill('Polícia Federal')
@@ -77,12 +78,7 @@ export async function prepararDados(page: Page, comLancamento = true) {
   await materia.getByRole('button', { name: 'Criar matéria' }).click()
   await expect(materia).toBeHidden()
 
-  await page.getByRole('link', { name: 'Principal' }).first().click()
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  await plano.getByLabel('Matemática-PF').check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
+  await concluirGuia(page, '20')
 
   if (!comLancamento) return
   await page.getByRole('link', { name: 'Estatísticas' }).first().click()

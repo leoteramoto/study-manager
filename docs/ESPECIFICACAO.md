@@ -22,12 +22,13 @@ You are a senior software engineer building this project from scratch, strictly 
 
 ### MVP (build now)
 - Goal and subject registration, with archiving
-- Main tab: indicator panel, planning (subject selection, weights, monthly target) and main table
+- Today tab: today's studies, timer, one-line month summary and subject list (Phase 10, simplification)
 - Study timer with a state machine, confirmation, session recovery and sleep detection
 - Statistics: year selector, Jan–Dec sub-tabs, yearly view, manual entries, editing of manual entries and soft deletion of records
 - Settings: time zone, sound, notifications
 - JSON backup and restore with validation, plus a backup reminder
 - Installable PWA, 100% offline
+- Study tracking: exam topics, reviews, weekly plan, study calendar and question results (Phase 10 addendum)
 - Light and dark themes; desktop-first layout, responsive down to mobile
 
 ### Later (do NOT build now, but do not block it)
@@ -39,7 +40,7 @@ You are a senior software engineer building this project from scratch, strictly 
 - Dedicated mobile polish
 
 ### Out of scope
-- AI, flashcards, spaced repetition, question banks, calendar, weekly planning
+- AI, flashcards, question banks (statements and comments), fixed times of day in the calendar, integration with Google Calendar
 - Multi-user, server, shared database
 
 ## Required stack
@@ -173,7 +174,13 @@ The code shown in the history is always the subject's **current** code, resolved
 | volume | number 0–1 | 0.7 |
 | notificacoesAtivas | boolean | false (true once the user grants permission) |
 | ultimoBackupEm | ISO string \| null | null |
-| schemaVersion | number | 1 |
+| ritmoEstudo | `'umaPorVez' \| 'equilibrado' \| 'alternar'` | `'equilibrado'` (RN77) |
+| intervalosRevisaoDias | number[] | `[1, 7, 30]` (RN68) |
+| metaDoMes | `{ mes: 'YYYY-MM', horas: number } \| null` | null (RN83) |
+| minutosPorDia | number[7] \| null | null: no calendar. Minutes of study, Monday to Sunday (RN99) |
+| ajustesDia | `{ data: 'YYYY-MM-DD', minutos: number }[]` | `[]`; one per date, in date order; 0 = day off (RN100) |
+| blocoMinimoMin | number | 30; 15 to 60, in steps of 5 (RN102) |
+| schemaVersion | number | 2 |
 
 Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from version 1.
 
@@ -195,10 +202,10 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 - **RN06:** the plan accepts active subjects from any goal and can be changed at any time. Removing a subject from the plan deletes no records: its time stays in the history and in the monthly total, but it no longer takes part in the targets.
 - **RN07:** the weight is required and decimal, from 0.1 to 100, step 0.1, default 1. Zero, negative values and empty fields are rejected; an empty field reverts to the last valid value.
 - **RN08:** the monthly target is entered in hours (decimal ≥ 0.5, up to 744) and can be changed at any time without altering time already studied.
-- **RN09:** per-subject target = monthly target × (weight ÷ sum of plan weights). There is no proration by remaining days: a subject added mid-month receives its full share.
+- **RN09:** per-subject target = monthly target × (weight ÷ sum of plan weights). There is no proration by remaining days: a subject added mid-month receives its full share. The monthly target is the adjusted one while the user has accepted it for that month (RN83).
 - **RN10:** subject completion % = time studied this month ÷ per-subject target × 100. It can exceed 100%. It is displayed **with no decimal places** (standard rounding), with full internal precision.
 - **RN11:** remaining time = target − studied. If the result is negative, display "0" and highlight the subject as "meta atingida" (target reached). The displayed value is the displayed target minus the displayed time studied, so the columns always add up; it is never below `0h01` while the target is not reached.
-- **RN12:** time studied this month is the sum of `duracaoSeg` over non-deleted records whose `data` falls in the current month in the configured time zone. This includes manual entries. The month rollover happens naturally through the date filter; **there is no routine that resets data**. Plan, weights and target carry over unchanged to the next month.
+- **RN12:** time studied this month is the sum of `duracaoSeg` over non-deleted records whose `data` falls in the current month in the configured time zone. This includes manual entries. The month rollover happens naturally through the date filter; **there is no routine that resets data**. Plan, weights and target carry over unchanged to the next month (a target adjusted for one month, RN83, is valid only in that month). Unfinished hours never pass to the next month.
 - **RN13:** if the target is empty or the plan has no subjects, the panel shows "Defina a meta mensal" or "Adicione matérias ao planejamento", and the % and remaining-time columns show "—". The timer is only available with at least one subject in the plan.
 - **RN14:** all sums are done in seconds. Display: whole minutes rounded down in minute columns; hours in the `4h27` format for totals and targets.
 
@@ -255,7 +262,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 ### Backup and restore
 - **RN32 (export):** generates and downloads `study-manager-backup-YYYY-MM-DD-HHmm.json`, in this format:
   ```json
-  { "app": "study-manager", "schemaVersion": 1, "exportadoEm": "ISO", "checksum": "sha256-hex", "dados": { "objetivos": [], "materias": [], "planejamento": [], "registros": [], "configuracoes": {} } }
+  { "app": "study-manager", "schemaVersion": 2, "exportadoEm": "ISO", "checksum": "sha256-hex", "dados": { "objetivos": [], "materias": [], "planejamento": [], "registros": [], "topicos": [], "marcacoes": [], "questoes": [], "configuracoes": {} } }
   ```
   The checksum is the SHA-256 (Web Crypto) of the serialized JSON of `dados`. `sessaoAtiva` is not included. After exporting, the app updates `ultimoBackupEm`.
 - **RN33 (import), in this order:**
@@ -270,9 +277,9 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
   9. Replace everything in a single Dexie transaction.
 
   Any failure aborts the whole operation without changing current data and shows a clear message.
-- **RN34 (reminder):** if `ultimoBackupEm` is null or older than 7 days, show a discreet banner at the top with a "Fazer backup agora" button.
+- **RN34 (reminder):** if there is at least one study record (deleted ones included) and `ultimoBackupEm` is null or older than 7 days, show a discreet banner at the top with a "Fazer backup agora" button.
 - **RN35:** on first run, call `navigator.storage.persist()` and show in Settings whether storage is persistent.
-- **RN36 (database failure):** if IndexedDB fails to open or is corrupted, show an error screen with a "Restaurar de um backup" option instead of a blank screen.
+- **RN36 (database failure):** if IndexedDB fails to open or is corrupted, show an error screen with a "Restaurar de um backup" option instead of a blank screen. A database in format 1 is only converted after the user downloads a copy (RN97).
 
 ### Settings
 - **RN37:** the time zone comes from a list of Brazilian time zones with friendly names: Fernando de Noronha (`America/Noronha`), Brasília (`America/Sao_Paulo`), Amazonas (`America/Manaus`) and Acre (`America/Rio_Branco`). An "Outros" option allows picking any IANA zone. Changing the zone affects display and new records; existing records keep their `data`.
@@ -285,10 +292,10 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
   - *Acceptance:* creating a second "PF" acronym is blocked; the acronym field is disabled when editing; an archived goal disappears from plan selection.
 - **RF02 – Subjects:** create inside a goal, edit name, description and color, reorder, archive and unarchive.
   - *Acceptance:* creating "Matemática" under PF produces `Matemática-PF`; renaming it to "Matemática Básica" also changes the code in the history; renaming to an existing code is blocked.
-- **RF03 – Plan:** add and remove subjects and edit weights directly in the table.
+- **RF03 – Plan:** choose the subjects of the month in a dialog ("Escolher matérias do mês") and edit weights on the Matérias screen.
   - *Acceptance:* with a 100 h target and weights 2, 1 and 1, the targets are 50h00, 25h00 and 25h00; changing the target to 80 h recalculates instantly, without reloading the page.
-- **RF04 – Panel:** shows the current date (in the time zone), monthly target (editable), time studied this month, remaining time, overall % and number of subjects in the plan.
-- **RF05 – Main table:** columns Matéria | % Concluída | Peso | Tempo estudado | Meta da matéria | Tempo restante. The Matéria column shows the subject's name and, smaller, the goal's acronym; % Concluída has a progress bar in the subject's color, capped at 100%. In narrow spaces each subject becomes a block, without horizontal scrolling. Sorted by goal order, then subject order, with the subject's color dot. Time studied uses the `4h27` format. The subject of the active session is highlighted ("Estudando", "Pausado" or "A confirmar"). Each row has a ▶ button that starts the timer at once for that subject, with the minutes in the timer's field; it is disabled while a session exists or the minutes are invalid.
+- **RF04 – Panel:** one line with the current date (in the time zone), time studied this month out of the monthly target, overall %, remaining time and a "Mudar meta" button.
+- **RF05 – Main table:** columns Matéria | % Concluída | Tempo estudado | Meta da matéria | Tempo restante. Weights are edited on the Matérias screen. The Matéria column shows the subject's name and, smaller, the goal's acronym; % Concluída has a progress bar in the subject's color, capped at 100%. In narrow spaces each subject becomes a block, without horizontal scrolling. Sorted by goal order, then subject order, with the subject's color dot. Time studied uses the `4h27` format. The subject of the active session is highlighted ("Estudando", "Pausado" or "A confirmar"). Each row has a ▶ button that starts the timer at once for that subject, with the minutes in the timer's field; it is disabled while a session exists or the minutes are invalid.
   - *Acceptance:* with a 20 h target and 30 h studied, the subject shows 150%.
 - **RF06 – Timer:** the full flow from RN15 to RN26. An active-session indicator (subject and time) is visible in the sidebar on every screen.
   - *Acceptance:* pausing freezes the time; ending at 23 min of 60 shows 23 min in the confirmation; "Cancelar" saves nothing; closing and reopening the tab shows the recovery modal; simulating a 5-minute clock jump pauses the session counting only up to the last heartbeat.
@@ -302,7 +309,7 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 
 ## Non-functional requirements
 
-- **Platform:** desktop first (1280 px and up), using the horizontal space: fixed sidebar and wide tables. The layout is responsive down to 360 px, with a collapsible menu and horizontally scrolling tables, with no dedicated mobile polish in the MVP.
+- **Platform:** desktop first (1280 px and up), using the horizontal space: fixed sidebar and wide tables. The layout is responsive down to 360 px, with a bottom navigation bar and horizontally scrolling tables, with no dedicated mobile polish in the MVP.
 - **Browsers:** current versions of Chrome, Edge and Firefox. Safari where possible.
 - **Offline:** 100% functional without internet after the first load. Installable as a PWA.
 - **Performance:** initial load under 2 s; smooth screens with 20,000 records (calculations with `useMemo` and indexed queries).
@@ -315,12 +322,10 @@ Use Dexie schema versioning (`db.version(n).stores(...).upgrade(...)`) from vers
 
 All UI text in Brazilian Portuguese.
 
-- **Layout:** sidebar with Principal, Cadastro, Estatísticas and Configurações, plus the active-session indicator. Header with the backup reminder when applicable. Light and dark themes follow the system, with a manual toggle.
-- **Principal (Main):**
-  - indicator panel in cards;
-  - plan table, with an "Editar planejamento" button that opens a dialog listing active subjects grouped by goal, with checkboxes;
-  - timer card: subject select, minutes, Iniciar, Pausar/Continuar, Encerrar and Cancelar, with the time prominently displayed and a progress bar.
-- **Cadastro (Registration):** list of goals (name, acronym, order, actions), each expandable to show its subjects (color, name, code, description, order, actions), plus the "Mostrar arquivados" toggle.
+- **Layout:** sidebar with Hoje, Calendário, Matérias, Estatísticas and Configurações, plus the active-session indicator. On screens under 1024 px, a fixed bottom bar with the first four and a Configurações button in the header. Header with the backup reminder when applicable. Light and dark themes follow the system, with a manual toggle.
+- **Hoje (Today), `/`:** month summary in one line; "Estudo de hoje" (RN105); timer card (subject select, minutes, Iniciar, Pausar/Continuar, Encerrar and Cancelar, with the time prominently displayed and a progress bar), shown first while there is a session; subject list with ▶. A new user sees the first-steps guide (RN106).
+- **Calendário (Calendar), `/calendario`:** RN99 to RN104.
+- **Matérias (Subjects), `/materias`:** goals (name, acronym, exam date, actions), the subjects of each one (color, name, weight when in the plan, share of topics seen, actions) and, inside each subject, its topics. Buttons to import an exam, create a goal and choose the subjects of the month, plus the "Mostrar arquivados" toggle. The old addresses (`/plano`, `/topicos`, `/cadastro`) lead to the new screens.
 - **Estatísticas (Statistics):** year selector, Jan–Dec and Ano tabs, total at the top, Table 01 and Table 02 side by side on desktop, and the "Lançar estudo manual" button.
 - **Configurações (Settings):** sections for time zone, sound, notifications, storage (persistence status) and backup (export and import).
 - **Visual style:** clean and neutral (shadcn default), indigo accent color, comfortable buttons and click targets, and each subject's color used for identification.
@@ -379,6 +384,10 @@ Build **one phase at a time**. At the end of each phase, run lint, tests and bui
 - RF11 and RN40–RN53, as described in "Phase 7 addendum" below.
 - *Acceptance:* the criteria of RF11.
 
+### Phase 10 – Study tracking
+- RF13 to RF18 and RN62–RN107, as described in "Phase 10 addendum" below, in two deliveries, each with its own pull request.
+- *Acceptance:* the criteria of RF13 to RF18.
+
 ### Phase 9 – Joining the data of two devices
 - RF12 and RN54–RN61, as described in "Phase 9 addendum" below.
 - *Acceptance:* the criteria of RF12.
@@ -426,7 +435,7 @@ This database is **not** part of the backup file, survives a restore (RN33) and 
   - Revocation ("Desconectar") calls `google.accounts.oauth2.revoke` and forgets the token at once; if revocation fails or takes more than 10 s, disconnection goes on anyway.
 - **RN42 (local action never waits):** confirming a timer session and saving, editing or deleting a manual entry always happen locally, whatever happens with Google. The token request runs **in parallel** with the local action, and no failure from Google (popup, network, API) blocks, delays or undoes it.
 - **RN43 (when to upload):**
-  - Triggers: Confirmar of a timer session (RN21), whether the review came from the end of the time, from "Encerrar" or from the recovery of an interrupted session; saving or editing a manual entry (RN30, RN31); deleting **any** record, manual or from the timer (RN31), because the deletion changes the backup data; the "Fazer backup agora" button of the Google Drive section; a successful "Conectar". Only while `conectado`. Changes to registration, planning and settings are not triggers: they go up with the next upload.
+  - Triggers: Confirmar of a timer session (RN21), whether the review came from the end of the time, from "Encerrar" or from the recovery of an interrupted session; saving or editing a manual entry (RN30, RN31); deleting **any** record, manual or from the timer (RN31), because the deletion changes the backup data; the "Fazer backup agora" button of the Google Drive section; a successful "Conectar". Only while `conectado`. Marking theory or a review, saving question results and importing an exam file are also triggers (Phase 10). Other changes to registration, planning and settings are not triggers: they go up with the next upload.
   - The token request of a trigger happens synchronously in the click or submit handler (button click, Enter in a form field), before any `await`. The trigger is only registered if the local action succeeds; if it fails, the error shows as before and nothing is scheduled. A double click on Confirmar saves one record and opens one popup.
   - If the feature is available but the cloud code is still loading (dynamic import), the trigger is not lost: `pendente` is written directly to the cloud database (no change if disconnected).
   - **"Conectar" uploads at once** (no 5 s wait), right after reading the reference from Drive (RN45). It is an automatic upload, so RN45 applies to it.
@@ -488,7 +497,7 @@ This database is **not** part of the backup file, survives a restore (RN33) and 
 
 Added at the user's request (plan approved on 2026-12-24). **Problem:** with one file per day shared by all devices, and a restore that replaces everything, records entered on only one device could be lost. **Solution:** each device has its own file on Drive, and **"Juntar"** adds the records of another device to this one.
 
-It is still **not** sync: joining happens only when the user asks and confirms, and changes only the current device. The main database and the backup file format stay at version 1; older backups can be restored and joined.
+It is still **not** sync: joining happens only when the user asks and confirms, and changes only the current device. Older backups can be restored and joined. Topics, marks and questions are joined by RN98.
 
 ### Rules
 - **RN54 (Juntar):**
@@ -513,6 +522,105 @@ It is still **not** sync: joining happens only when the user asks and confirms, 
 ### RF12 – Joining two devices
 - RN54 to RN61.
 - *Acceptance:* studying on A and on B and joining on both leaves the same records and totals on both; joining the same backup again changes nothing; a record deleted on one device does not come back; an upload from one device never changes the other's file; any failure leaves the data as it was; backups from before Phase 9 can be restored and joined.
+
+## Phase 10 addendum: study tracking
+
+Plan approved by the user on 2026-12-25. The app follows the topics of any exam (or study with no open exam), with a weekly plan that adapts itself, reviews and question results. Nothing about a specific exam is fixed in the code. The monthly target, the weights, the main table and the study records do not change.
+
+**Delivery 1:** format 2, exam data, topics (create, paste, import), reviews, weekly plan with the three paces and "O que estudar agora". **Delivery 2:** questions, topic matching between exam files, projection, final stretch, proportional target and questionnaire.
+
+### Data (format 2)
+`objetivos` gains `dataProva` (`YYYY-MM-DD` \| null), `descontoPorErro` (0 to 1, up to 4 decimals \| null) and `semanasRetaFinal` (integer 1–52 \| null; requires `dataProva`). `materias` gains `bloco` (up to 120 chars \| null). New tables:
+
+| Table | Fields |
+|---|---|
+| `topicos` | id, materiaId (FK), titulo (1–500), codigo (up to 30 \| null), prioridade (`alta`, `media`, `baixa` \| null), ordem, ativo, idsEquivalentes (other ids of the same topic), criadoEm, atualizadoEm |
+| `marcacoes` | id, topicoId (FK), tipo (`teoria`, `revisao`), data, excluidoEm, criadoEm, atualizadoEm |
+| `questoes` | id, materiaId (FK), topicoId (FK \| null, same subject), data, certas, erradas, emBranco, excluidoEm, criadoEm, atualizadoEm |
+
+Marks are a separate table so that editing a topic on one device never discards the theory marked on the other.
+
+### Exam data
+- **RN62:** exam date, wrong-answer discount and final stretch belong to the goal and are optional. Without a discount, 0 is used and the screen says so.
+- **RN63:** when the exam date has passed, the app suggests updating it or removing the subjects from the plan. Nothing is archived automatically.
+
+### Topics
+- **RN64:** topics are created one by one or by pasting a list (one per line). Empty lines and titles repeated in the subject are skipped, with a notice. Titles are compared ignoring case, accents and punctuation. Topics are archived, never deleted.
+- **RN65:** priority is only a label; the study order is the order of the topics.
+- **RN66:** theory is marked with a date (today by default, never in the future), and can be corrected or undone. The "seen" percentage is the share of active topics with theory marked.
+- **RN67:** study records keep only the subject, not the topic.
+
+### Reviews
+- **RN68:** default intervals 1, 7 and 30 days, editable (1 to 10 increasing integers, up to 365). The first review counts from the theory; each next one counts from the previous review done, plus the difference between the intervals. The next date is always computed, never stored.
+- **RN69:** a topic counts at most one review per day, always after the day of the theory.
+- **RN70:** "Revisões de hoje" lists due and overdue reviews, oldest first, only for subjects in the plan; the others appear as a count.
+
+### Weekly plan and pace
+- **RN71:** weeks run Monday to Sunday in the configured time zone. A week that crosses two months has two parts, each using the target of its own month.
+- **RN72 (quota):** remaining time of the subject at the start of the part × (days of the part ÷ days left in the month at the start of the part). With study hours defined (RN99), each day weighs its study minutes instead of 1. For goals with the exam in that month, days count only up to the day before the exam. Only plan subjects have quotas. Quotas are never stored.
+- **RN73:** what was studied beyond or below the quota is absorbed in the next week. Changing target, weights, plan or pace recalculates at once.
+- **RN74 (`umaPorVez`):** the week's total (sum of the RN72 quotas) goes to the first subject in the queue until its monthly target is complete; the rest goes to the next. Queue, computed at the start of the part: subjects started in the month and not completed, highest share of the monthly target first; then highest weight and table order.
+- **RN75 (`equilibrado`, default):** every subject keeps its RN72 quota. Order: lowest share of the quota done first.
+- **RN76 (`alternar`):** same quotas. Order: among pending quotas, longest time without study (whole history) first.
+- **RN77:** the pace is one setting for the whole app, included in the backup. The screen explains that "one at a time" is about the monthly target.
+
+### What to study now
+- **RN78:** first, subjects with a due review (oldest first), even without a quota; then the order of the pace. Ties: highest weight, then table order. Each subject appears once, with the reason and the topic, if any. With every quota done, it suggests getting ahead on what is left in the month.
+- **RN79:** "Começar", in a suggestion, does the same as the ▶ of the list, with the same blocks. The timer still opens with no subject selected. Next to it, the topic can be marked as seen or reviewed.
+- **RN80:** without a monthly target only reviews are suggested, with the notice to define the target.
+
+### Study calendar and simplification
+Approved by the user on 2026-12-25, in the same pull request as delivery 1. The calendar is optional and always computed: only the hours and the adjusted days are stored.
+
+- **RN99 (hours):** the user states the hours of each weekday, once (0 to 24 h, stored in minutes; at least one day above zero). Without them there is no calendar and "Estudo de hoje" suggests by RN78. They can be removed at any time.
+- **RN100 (adjusted day):** any day from today on can have its own hours or be a day off (0), and can go back to the standard. A day off gets no plan, but studying on it is allowed and counts normally. After marking it, the window stays open with "Desfazer folga", which is also there whenever that day is opened.
+- **RN101 (distribution):** from today to the end of the next month, day by day: first the reviews due up to that day (oldest first, 20 minutes each), then the subjects, chosen by the pace, up to the hours of the day, following the quota of the week (RN72), which may be exceeded to complete the minimum time of RN102. Today, what was already studied is subtracted from the hours. Reviews that do not fit go to the following day with hours. Only the next review of each topic is known. A subject gets nothing from the exam day on.
+- **RN102 (blocks):** the day is divided in blocks of up to 1 h, multiples of 5 minutes. No subject gets less than the minimum time (30 minutes; the user can choose 15 to 60) on a day: with little time, the day gets few subjects and the others come on the following days, the least advanced in the month first when tied in "Equilibrado". What a subject lacks in the month and is under the minimum joins another block or is planned with the minimum. Exceptions: a review (20 minutes); a day whose hours are under the minimum, which gets one subject; and a small leftover of the day, which continues a subject already on it or, if none still has target, is left free. Blocks of the same subject on a day are shown together. With "Uma matéria por vez" the same subject may fill the day.
+- **RN103 (readjustment):** recomputed on every study, mark, setting and day change. What was not studied goes to the next days, without exceeding their hours. The next month starts from its own full target: nothing is carried over. When 1 h or more of the month does not fit, the screen says how many hours are left out and suggests more hours or a lower target.
+- **RN104 (display):** opens on the week, with a button for the month. Past days show what was actually studied; today shows what was studied and what is left. Studied and planned are told apart by shape, not only by color (filled mark with ✓ and highlighted background; empty mark), with a legend. Tapping a day shows its details and allows adjusting its hours. Future days show only subjects and reviews: the app does not know how long a topic takes.
+- **RN105 (today):** with a calendar, "Estudo de hoje" lists the plan of today, each item with "Começar", which starts the timer with the planned minutes. When today's plan is done it says so and offers to get ahead. On a day off it says so and still offers suggestions.
+- **RN106 (first steps):** without any subject, Hoje shows a guide: (1) import an exam or type goal, acronym and subjects, one per line, which enter the plan; (2) hours of each weekday (optional) and monthly target, suggested from the hours (hours of a week × 52 ÷ 12, rounded down); (3) done. A user with subjects and no target sees step 2.
+- **RN107:** creating a subject offers "Estudar neste mês", on by default, which puts it in the plan with weight 1.
+
+### Projection, final stretch and proportional target (delivery 2)
+- **RN81:** only for goals with a future exam date. Simulates the weeks up to the day before the exam, assuming quotas are met, with the current target, weights and pace. Unseen topics are spread in order, in proportion to the hours of each week. Subjects outside the plan are shown with no hours.
+- **RN82:** with the final stretch on, new topics are only spread up to its start; after it, suggestions become "revisão e questões" and the number of unseen topics is shown.
+- **RN83:** in the exam month the app suggests target × (days up to the day before the exam ÷ days of the month), rounded to 0.5 h. If accepted, it is valid only in that month. Editing the target in that month changes only that month's value.
+- **RN84:** no reduction is suggested if any plan subject has no exam in that month. When the suggestion applies, the projection uses the proportional target in the exam month.
+
+### Questionnaire (delivery 2)
+- **RN85:** optional, in Settings, with a dismissible invitation. Answers are not stored. Each answer votes for a pace; the most voted is suggested and a tie gives `equilibrado`. Q1: advance in one → `umaPorVez`, see several → `alternar`. Q2: one → `umaPorVez`, two or three → `equilibrado`, more → `alternar`. Q3: improves → `umaPorVez`, same → `equilibrado`, drops → `alternar`. It is a preference, never presented as a diagnosis.
+
+### Questions (delivery 2)
+- **RN86:** date (not in the future), subject, optional topic, right, wrong and blank (integers 0–1000, at least one question). Editable, soft delete.
+- **RN87:** score = right − discount × wrong; percentage = score ÷ total, which may be negative.
+- **RN88:** results by subject and topic over the whole period, weakest first; subjects without questions last.
+
+### Exam file
+JSON: `app: 'study-manager'`, `tipo: 'edital'`, `versao: 1`, `objetivo` (nome, sigla, dataProva?, descontoPorErro?) and `materias[]` (nome, descricao?, bloco?, `topicos[]` with id, codigo?, titulo, prioridade?, equivaleA?). Optional fields accept null or absence. Limits: 5 MB, 100 subjects, 5,000 topics; unknown or invalid fields reject the whole file, saying where. The order in the file is the study order.
+- **RN89:** a preview shows what will be created, linked, changed and archived. Nothing is written before confirmation. If the goal already has topics, a copy of the data is required first.
+- **RN90:** the goal is found by its acronym; another existing goal may be chosen to receive the file, keeping its acronym (delivery 2). An archived goal must be unarchived first. Date and discount of the file are changes to accept; an absent field erases nothing.
+- **RN91:** subjects are found by code. The others are linked by hand to an existing subject, which receives the new name, or created. An existing description is kept. The checkbox "Estudar as matérias novas neste mês", on by default, puts the new subjects in the plan with weight 1.
+- **RN92 (delivery 2):** the same `id` links directly; `equivaleA` and equal titles are proposals; the rest is linked by hand. A linked topic keeps its marks and questions and receives the new text. In delivery 1, a goal that already has topics only accepts a file containing all of their ids.
+- **RN93:** a topic keeps every equivalent id, so importing the same file again asks nothing and duplicates nothing.
+- **RN94 (delivery 2):** a topic split in several, or several merged in one, inherits nothing automatically; the user chooses.
+- **RN95 (delivery 2):** an old topic with no match is archived with its history; the preview allows keeping it.
+- **RN96:** a topic with the same id that moved to another subject moves with its questions. Study records stay.
+
+### Format, update and joining
+- **RN97 (update):** when the app finds data in format 1, it converts nothing until the user downloads a copy in format 1 (or explicitly goes on without it, if the copy fails). The conversion is a single transaction; other open tabs reload afterwards. An empty database is converted without asking.
+- **RN98 (joining):** topics follow RN56 and marks and questions follow RN55. Topics with an equivalent id, or created on each device in the same subject with the same title, become one, keeping the marks and questions of both. Joining a format 1 file keeps the new fields of this device. Pace, intervals and other settings are always this device's; the study hours and adjusted days too, except when this device has no hours: then both come from the backup; the adjusted target follows the monthly target.
+
+### Requirements
+- **RF13 – Exam data and topics:** RN62 to RN67. **RF14 – Exam file:** RN89 to RN96. **RF15 – Reviews:** RN68 to RN70. **RF16 – Weekly plan, pace, suggestion and projection:** RN71 to RN85. **RF17 – Questions:** RN86 to RN88. **RF18 – Calendar and first steps:** RN99 to RN107.
+- *Acceptance:*
+  - 6 h left and 21 days on Monday give a 2 h quota; studying nothing gives 3 h the next Monday, and studying 4 h gives 1 h.
+  - With A 6 h, B 3 h and C 3 h left and 21 days: 2 h, 1 h and 1 h (`equilibrado` and `alternar`) or A 4 h (`umaPorVez`); after those 4 h, the next week is A 2 h and B 2 h.
+  - A 20-minute review of C on Sunday does not take A from the front of the queue.
+  - With 2 h from Monday to Friday and quotas of 4 h, 3 h and 2 h, the week fills Monday to Thursday and 1 h of Friday; missing Tuesday fills Friday and sends 1 h to the next Monday, and no day exceeds 2 h.
+  - A day off receives nothing and a study on it reduces the following days.
+  - Data in format 1 opens intact after the update; joining twice changes nothing.
+  - Three complete scenarios (exam with date, own topics with no exam, subjects only) work in the three paces.
 
 ## Tests
 

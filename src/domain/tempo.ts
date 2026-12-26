@@ -140,3 +140,29 @@ export function formatarDuracaoCurta(segundos: number): string {
   const inteiro = Math.floor(Number(Math.max(0, segundos).toPrecision(12)))
   return inteiro < 60 ? `${inteiro} s` : `${formatarMinutos(inteiro)} min`
 }
+
+/** Soma dias a uma data `YYYY-MM-DD`. A conta usa UTC: não depende do fuso. */
+export function somarDias(data: string, dias: number): string {
+  const [ano = 0, mes = 1, dia = 1] = data.split('-').map(Number)
+  return new Date(Date.UTC(ano, mes - 1, dia + dias)).toISOString().slice(0, 10)
+}
+
+/** Dias de `inicio` até `fim`, contando os dois (mesmo dia = 1). */
+export function contarDias(inicio: string, fim: string): number {
+  return Math.round((Date.parse(fim) - Date.parse(inicio)) / 86_400_000) + 1
+}
+
+function comoDataLocal(data: string): Date {
+  const [ano = 0, mes = 1, dia = 1] = data.split('-').map(Number)
+  return new Date(ano, mes - 1, dia)
+}
+
+/** "segunda-feira, 22 de fevereiro". */
+export function formatarDiaPorExtenso(data: string): string {
+  return format(comoDataLocal(data), "EEEE, d 'de' MMMM", { locale: ptBR })
+}
+
+/** "fevereiro de 2027". */
+export function formatarMesAno(data: string): string {
+  return format(comoDataLocal(data), "MMMM 'de' yyyy", { locale: ptBR })
+}

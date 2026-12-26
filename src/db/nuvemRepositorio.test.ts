@@ -42,7 +42,7 @@ describe('banco da nuvem', () => {
   it('não altera a versão nem as tabelas do banco principal', async () => {
     await db.delete()
     await db.open()
-    expect(db.verno).toBe(1)
+    expect(db.verno).toBe(2)
     expect(db.tables.map((t) => t.name)).not.toContain('estado')
     db.close()
   })

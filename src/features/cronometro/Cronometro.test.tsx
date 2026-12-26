@@ -155,7 +155,7 @@ describe('CardCronometro', () => {
   it('sem matérias no planejamento, Iniciar fica desabilitado (RN13)', async () => {
     renderizarComCronometro(<CardCronometro materias={[]} />)
     expect(
-      await screen.findByText('Adicione matérias ao planejamento para usar o cronômetro.'),
+      await screen.findByText('Escolha as matérias do mês para usar o cronômetro.'),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeDisabled()
   })
@@ -340,7 +340,7 @@ describe('CardCronometro', () => {
     await usuario.selectOptions(screen.getByLabelText('Matéria'), materia.codigo)
     await db.planejamento.delete(materia.id)
     await usuario.click(screen.getByRole('button', { name: 'Iniciar' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('não está no planejamento')
+    expect(await screen.findByRole('alert')).toHaveTextContent('não está entre as matérias do mês')
     expect(screen.getByRole('button', { name: 'Iniciar' })).toBeInTheDocument()
     expect(await obterSessao()).toBeNull()
   })

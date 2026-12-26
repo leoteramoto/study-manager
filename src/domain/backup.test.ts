@@ -15,6 +15,7 @@ import {
   VERSAO_SCHEMA,
   verificarIntegridade,
 } from './backup'
+import { CAMPOS_NOVOS_OBJETIVO } from './migracao'
 
 const CONTEXTO: ContextoBackup = {
   idsSons: ['sino', 'digital', 'suave'],
@@ -31,6 +32,9 @@ const ID = {
   reg2: '77777777-7777-4777-8777-777777777777',
   reg3: '88888888-8888-4888-8888-888888888888',
   outro: '99999999-9999-4999-8999-999999999999',
+  top: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  marca: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  quest: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
 }
 
 const T = '2026-11-01T12:00:00.000Z'
@@ -52,6 +56,7 @@ function dadosValidos(): DadosBackup {
         sigla: 'PF',
         ordem: 1,
         ativo: true,
+        ...CAMPOS_NOVOS_OBJETIVO,
         criadoEm: T,
         atualizadoEm: T,
       },
@@ -61,6 +66,7 @@ function dadosValidos(): DadosBackup {
         sigla: 'CF',
         ordem: 2,
         ativo: true,
+        ...CAMPOS_NOVOS_OBJETIVO,
         criadoEm: T,
         atualizadoEm: T,
       },
@@ -72,6 +78,7 @@ function dadosValidos(): DadosBackup {
         nome: 'Matemática',
         codigo: 'Matemática-PF',
         descricao: 'Raciocínio lógico incluso',
+        bloco: null,
         cor: '#4f46e5',
         ordem: 1,
         ativo: true,
@@ -84,6 +91,7 @@ function dadosValidos(): DadosBackup {
         nome: 'Matemática',
         codigo: 'Matemática-CF',
         descricao: null,
+        bloco: null,
         cor: '#2563eb',
         ordem: 1,
         ativo: true,
@@ -96,6 +104,7 @@ function dadosValidos(): DadosBackup {
         nome: 'Português',
         codigo: 'Português-PF',
         descricao: null,
+        bloco: null,
         cor: '#0891b2',
         ordem: 2,
         ativo: false,
@@ -154,6 +163,45 @@ function dadosValidos(): DadosBackup {
         atualizadoEm: '2026-11-03T10:00:00.000Z',
       },
     ],
+    topicos: [
+      {
+        id: ID.top,
+        materiaId: ID.matPf,
+        titulo: 'Porcentagem',
+        codigo: 'MAT-1',
+        prioridade: 'alta',
+        ordem: 1,
+        ativo: true,
+        idsEquivalentes: [ID.outro],
+        criadoEm: T,
+        atualizadoEm: T,
+      },
+    ],
+    marcacoes: [
+      {
+        id: ID.marca,
+        topicoId: ID.top,
+        tipo: 'teoria',
+        data: '2026-11-01',
+        excluidoEm: null,
+        criadoEm: T,
+        atualizadoEm: T,
+      },
+    ],
+    questoes: [
+      {
+        id: ID.quest,
+        materiaId: ID.matPf,
+        topicoId: ID.top,
+        data: '2026-11-01',
+        certas: 10,
+        erradas: 2,
+        emBranco: 0,
+        excluidoEm: null,
+        criadoEm: T,
+        atualizadoEm: T,
+      },
+    ],
     configuracoes: {
       id: 'app',
       metaMensalHoras: 100,
@@ -163,7 +211,13 @@ function dadosValidos(): DadosBackup {
       volume: 0.7,
       notificacoesAtivas: false,
       ultimoBackupEm: null,
-      schemaVersion: 1,
+      ritmoEstudo: 'equilibrado',
+      intervalosRevisaoDias: [1, 7, 30],
+      metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
+      blocoMinimoMin: 30,
+      schemaVersion: 2,
     },
   }
 }
@@ -254,7 +308,7 @@ describe('montarArquivoBackup (RN32)', () => {
       configuracoes: { ...dados.configuracoes, ultimoBackupEm: agora.toISOString() },
     })
     expect(resultado.valor.exportadoEm).toBe(agora.toISOString())
-    expect(resultado.valor.schemaVersionOriginal).toBe(1)
+    expect(resultado.valor.schemaVersionOriginal).toBe(VERSAO_SCHEMA)
   })
 })
 
@@ -330,7 +384,7 @@ describe('validarArquivoBackup: versão (RN33, passo 4)', () => {
   })
 
   it('rejeita quando falta uma migração ou ela devolve algo inválido', async () => {
-    const texto = await arquivoCom(dadosValidos())
+    const texto = await arquivoCom(dadosValidos(), { schemaVersion: 1 })
     const semMigracao = await validarArquivoBackup(texto, CONTEXTO, 2, {})
     expect(semMigracao).toEqual({ ok: false, erro: 'Não há como converter backups do formato 1.' })
     const invalida = await validarArquivoBackup(texto, CONTEXTO, 2, { 1: () => null })
@@ -560,5 +614,88 @@ describe('precisaLembreteBackup (RN34)', () => {
     expect(precisaLembreteBackup('2026-11-15T12:00:00.000Z', agora)).toBe(false)
     expect(precisaLembreteBackup('2026-11-15T11:59:59.999Z', agora)).toBe(true)
     expect(precisaLembreteBackup('2026-11-21T12:00:00.000Z', agora)).toBe(false)
+  })
+})
+
+describe('formato 2 (Fase 10)', () => {
+  it('rejeita dados do concurso, tópicos e questões inválidos', async () => {
+    const casos: [(d: DadosBackup) => void, RegExp][] = [
+      [(d) => (item(d.objetivos, 0).dataProva = '2027-02-30'), /data inválida/],
+      [(d) => (item(d.objetivos, 0).descontoPorErro = 1.5), /descontoPorErro/],
+      [(d) => (item(d.objetivos, 0).descontoPorErro = 0.33333), /4 casas/],
+      [(d) => (item(d.objetivos, 0).semanasRetaFinal = 4), /reta final exige/],
+      [(d) => (item(d.materias, 0).bloco = ' sobra '), /espaços sobrando/],
+      [(d) => (item(d.topicos, 0).titulo = 'dois  espaços'), /espaços sobrando/],
+      [(d) => (item(d.questoes, 0).certas = -1), /certas/],
+      [
+        (d) => Object.assign(item(d.questoes, 0), { certas: 0, erradas: 0, emBranco: 0 }),
+        /não tem questões/,
+      ],
+      [(d) => (d.configuracoes.intervalosRevisaoDias = [7, 1]), /ordem crescente/],
+      [(d) => (d.configuracoes.metaDoMes = { mes: '2027-13', horas: 10 }), /metaDoMes\.mes/],
+      [(d) => (d.configuracoes.minutosPorDia = [60, 60]), /minutosPorDia/],
+      [(d) => (d.configuracoes.ajustesDia = [{ data: '2027-02-30', minutos: 0 }]), /data inválida/],
+      [(d) => (d.configuracoes.blocoMinimoMin = 12), /de 15 a 60 minutos/],
+    ]
+    for (const [alterar, mensagem] of casos) expect(await erroAoAlterar(alterar)).toMatch(mensagem)
+  })
+
+  it('confere as ligações entre tópicos, marcações e questões', () => {
+    const problema = (alterar: (d: DadosBackup) => void) => {
+      const dados = dadosValidos()
+      alterar(dados)
+      return verificarIntegridade(dados)[0]
+    }
+    expect(problema((d) => (item(d.topicos, 0).materiaId = ID.outro))).toMatch(/matéria que não/)
+    expect(problema((d) => (item(d.marcacoes, 0).topicoId = ID.outro))).toMatch(/tópico que não/)
+    expect(problema((d) => (item(d.questoes, 0).materiaId = ID.outro))).toMatch(/matéria que não/)
+    expect(problema((d) => (item(d.questoes, 0).materiaId = ID.matCf))).toMatch(/tópico errado/)
+    expect(problema((d) => (item(d.topicos, 0).idsEquivalentes = [ID.top]))).toMatch(
+      /repetidos em tópicos/,
+    )
+  })
+
+  it('converte um backup do formato 1, sem mudar o que já existia', async () => {
+    const sem = (linha: object, campos: string[]) =>
+      Object.fromEntries(Object.entries(linha).filter(([campo]) => !campos.includes(campo)))
+    const novo = dadosValidos()
+    const antigo = {
+      objetivos: novo.objetivos.map((o) =>
+        sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal']),
+      ),
+      materias: novo.materias.map((m) => sem(m, ['bloco'])),
+      planejamento: novo.planejamento,
+      registros: novo.registros,
+      configuracoes: {
+        id: 'app',
+        metaMensalHoras: 100,
+        fusoHorario: 'America/Sao_Paulo',
+        somAtivo: true,
+        somId: 'sino',
+        volume: 0.7,
+        notificacoesAtivas: false,
+        ultimoBackupEm: null,
+        schemaVersion: 1,
+      },
+    }
+    const resultado = await validarArquivoBackup(
+      await arquivoCom(antigo, { schemaVersion: 1 }),
+      CONTEXTO,
+    )
+    expect(resultado).toMatchObject({ ok: true, valor: { schemaVersionOriginal: 1 } })
+    if (!resultado.ok) return
+    expect(resultado.valor.dados).toEqual({ ...novo, topicos: [], marcacoes: [], questoes: [] })
+  })
+
+  it('um arquivo do formato 1 malformado é recusado, não quebra a conversão', async () => {
+    for (const dados of [
+      {},
+      { objetivos: 1, materias: [2], configuracoes: [] },
+      { ...dadosValidos(), extra: 1 },
+    ]) {
+      expect(await erroDe(await arquivoCom(dados, { schemaVersion: 1 }))).toMatch(
+        /não é um backup válido/,
+      )
+    }
   })
 })

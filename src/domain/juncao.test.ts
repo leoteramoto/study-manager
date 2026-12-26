@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { type ContextoBackup, type DadosBackup, validarDados } from './backup'
 import { juntarDados, type ResultadoJuncao } from './juncao'
+import { CAMPOS_NOVOS_OBJETIVO } from './migracao'
 
 const CONTEXTO: ContextoBackup = { idsSons: ['sino'], fusoValido: () => true }
 
 type Objetivo = DadosBackup['objetivos'][number]
 type Materia = DadosBackup['materias'][number]
 type Registro = DadosBackup['registros'][number]
+type Topico = DadosBackup['topicos'][number]
+type Marcacao = DadosBackup['marcacoes'][number]
 
 /** UUID v4 estável a partir de um número. */
 const uuid = (n: number) => `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`
@@ -24,6 +27,7 @@ function objetivo(parcial: Partial<Objetivo> = {}): Objetivo {
     sigla: 'PF',
     ordem: 1,
     ativo: true,
+    ...CAMPOS_NOVOS_OBJETIVO,
     criadoEm: dia(1),
     atualizadoEm: dia(1),
     ...parcial,
@@ -37,6 +41,7 @@ function materia(parcial: Partial<Materia> = {}): Materia {
     objetivoId: PF,
     codigo: `${nome}-PF`,
     descricao: null,
+    bloco: null,
     cor: '#4f46e5',
     ordem: 1,
     ativo: true,
@@ -72,6 +77,9 @@ function dados(parcial: Partial<DadosBackup> = {}, meta: number | null = 60): Da
     materias: [materia()],
     planejamento: [{ materiaId: MAT, peso: 1, adicionadoEm: dia(1) }],
     registros: [],
+    topicos: [],
+    marcacoes: [],
+    questoes: [],
     configuracoes: {
       id: 'app',
       metaMensalHoras: meta,
@@ -81,7 +89,13 @@ function dados(parcial: Partial<DadosBackup> = {}, meta: number | null = 60): Da
       volume: 0.7,
       notificacoesAtivas: false,
       ultimoBackupEm: null,
-      schemaVersion: 1,
+      ritmoEstudo: 'equilibrado',
+      intervalosRevisaoDias: [1, 7, 30],
+      metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
+      blocoMinimoMin: 30,
+      schemaVersion: 2,
     },
     ...parcial,
   }
@@ -148,6 +162,10 @@ describe('registros', () => {
       materiasNovas: 0,
       cadastrosAlterados: 0,
       unificados: [],
+      topicosNovos: 0,
+      marcacoesNovas: 0,
+      questoesNovas: 0,
+      acompanhamentoAlterado: 0,
       planejamentoTrazido: false,
       metaTrazida: false,
       nadaMuda: true,
@@ -358,5 +376,155 @@ describe('três aparelhos', () => {
     const abc = juntar(juntar(a, b).dados, c).dados
     const cba = juntar(juntar(c, b).dados, a).dados
     expect(comum(abc)).toEqual(comum(cba))
+  })
+})
+
+describe('tópicos, marcações e questões (RN98)', () => {
+  const T1 = uuid(201)
+  const T2 = uuid(202)
+  const T3 = uuid(203)
+  const topico = (id: string, parcial: Partial<Topico> = {}): Topico => ({
+    id,
+    materiaId: MAT,
+    titulo: 'Crase',
+    codigo: null,
+    prioridade: null,
+    ordem: 1,
+    ativo: true,
+    idsEquivalentes: [],
+    criadoEm: dia(1),
+    atualizadoEm: dia(1),
+    ...parcial,
+  })
+  const marcacao = (n: number, topicoId: string, parcial: Partial<Marcacao> = {}): Marcacao => ({
+    id: uuid(300 + n),
+    topicoId,
+    tipo: 'teoria',
+    data: '2026-11-02',
+    excluidoEm: null,
+    criadoEm: dia(2),
+    atualizadoEm: dia(2),
+    ...parcial,
+  })
+
+  it('editar o tópico aqui não apaga a teoria marcada no outro aparelho', () => {
+    const local = dados({ topicos: [topico(T1, { titulo: 'Uso da crase', atualizadoEm: dia(9) })] })
+    const outro = dados({ topicos: [topico(T1)], marcacoes: [marcacao(1, T1)] })
+    const { dados: juntos, resumo } = juntar(local, outro)
+    expect(juntos.topicos[0]?.titulo).toBe('Uso da crase')
+    expect(juntos.marcacoes).toEqual([marcacao(1, T1)])
+    expect(resumo).toMatchObject({ topicosNovos: 0, marcacoesNovas: 1, nadaMuda: false })
+  })
+
+  it('marcação desfeita num aparelho não volta', () => {
+    const desfeita = marcacao(1, T1, { excluidoEm: dia(3), atualizadoEm: dia(3) })
+    const local = dados({ topicos: [topico(T1)], marcacoes: [marcacao(1, T1)] })
+    const outro = dados({ topicos: [topico(T1)], marcacoes: [desfeita] })
+    const { dados: juntos, resumo } = juntar(local, outro)
+    expect(juntos.marcacoes).toEqual([desfeita])
+    expect(resumo.acompanhamentoAlterado).toBe(1)
+  })
+
+  it('o mesmo título criado nos dois vira um só, com o progresso dos dois', () => {
+    const local = dados({ topicos: [topico(T1)], marcacoes: [marcacao(1, T1)] })
+    const outro = dados({
+      topicos: [topico(T2, { titulo: 'CRASE.', criadoEm: dia(2) })],
+      marcacoes: [marcacao(2, T2, { tipo: 'revisao', data: '2026-11-03' })],
+      questoes: [
+        {
+          id: uuid(400),
+          materiaId: MAT,
+          topicoId: T2,
+          data: '2026-11-03',
+          certas: 8,
+          erradas: 1,
+          emBranco: 1,
+          excluidoEm: null,
+          criadoEm: dia(3),
+          atualizadoEm: dia(3),
+        },
+      ],
+    })
+    const { dados: juntos } = juntar(local, outro)
+    expect(juntos.topicos).toEqual([topico(T1, { idsEquivalentes: [T2] })])
+    expect(juntos.marcacoes.map((m) => m.topicoId)).toEqual([T1, T1])
+    expect(juntos.questoes[0]?.topicoId).toBe(T1)
+  })
+
+  it('títulos iguais que um lado já conhece como dois tópicos continuam separados', () => {
+    const local = dados({ topicos: [topico(T1), topico(T2, { ordem: 2 })] })
+    const outro = dados({ topicos: [topico(T3, { criadoEm: dia(2) })] })
+    expect(juntar(local, outro).dados.topicos).toHaveLength(3)
+  })
+
+  it('a ligação feita num aparelho vale para os dois', () => {
+    // Aqui o tópico antigo foi ligado ao id T2 do edital novo; lá, T2 entrou como novo.
+    const local = dados({
+      topicos: [
+        topico(T1, { titulo: 'Crase (novo)', idsEquivalentes: [T2], atualizadoEm: dia(5) }),
+      ],
+      marcacoes: [marcacao(1, T1)],
+    })
+    const outro = dados({
+      topicos: [
+        topico(T1, { ativo: false, atualizadoEm: dia(4) }),
+        topico(T2, { titulo: 'Emprego da crase', ordem: 2, criadoEm: dia(4) }),
+      ],
+      marcacoes: [marcacao(2, T2, { tipo: 'revisao', data: '2026-11-06' })],
+    })
+    const { dados: juntos } = juntar(local, outro)
+    expect(juntos.topicos).toHaveLength(1)
+    expect(juntos.topicos[0]).toMatchObject({ id: T1, idsEquivalentes: [T2], ativo: true })
+    expect(juntos.marcacoes.map((m) => m.topicoId)).toEqual([T1, T1])
+  })
+
+  it('ligações trocadas (um aponta para o outro) ficam com o criado primeiro', () => {
+    const local = dados({ topicos: [topico(T1, { titulo: 'A', idsEquivalentes: [T2] })] })
+    const outro = dados({
+      topicos: [topico(T2, { titulo: 'B', idsEquivalentes: [T1], criadoEm: dia(2) })],
+    })
+    expect(juntar(local, outro).dados.topicos).toEqual([
+      topico(T1, { titulo: 'A', idsEquivalentes: [T2] }),
+    ])
+  })
+
+  it('o mesmo id ligado a dois tópicos fica com o criado primeiro', () => {
+    const base = [
+      topico(T1, { titulo: 'A' }),
+      topico(T2, { titulo: 'B', ordem: 2, criadoEm: dia(2) }),
+    ]
+    const ligado = (id: string) =>
+      base.map((t) => (t.id === id ? { ...t, idsEquivalentes: [T3], atualizadoEm: dia(3) } : t))
+    const { dados: juntos } = juntar(dados({ topicos: ligado(T2) }), dados({ topicos: ligado(T1) }))
+    expect(juntos.topicos.map((t) => t.idsEquivalentes)).toEqual([[T3], []])
+  })
+
+  it('as horas de estudo e os dias ajustados só vêm do outro quando faltam aqui', () => {
+    const outro = dados()
+    outro.configuracoes.minutosPorDia = [120, 0, 120, 0, 120, 0, 0]
+    outro.configuracoes.ajustesDia = [{ data: '2027-02-10', minutos: 0 }]
+    outro.configuracoes.blocoMinimoMin = 45
+    expect(juntar(dados(), outro).dados.configuracoes).toMatchObject({
+      minutosPorDia: [120, 0, 120, 0, 120, 0, 0],
+      ajustesDia: [{ data: '2027-02-10', minutos: 0 }],
+      blocoMinimoMin: 45,
+    })
+    const local = dados()
+    local.configuracoes.minutosPorDia = [60, 0, 0, 0, 0, 0, 0]
+    expect(juntar(local, outro).dados.configuracoes).toMatchObject({
+      minutosPorDia: [60, 0, 0, 0, 0, 0, 0],
+      ajustesDia: [],
+      blocoMinimoMin: 30,
+    })
+  })
+
+  it('a meta aceita para um mês acompanha a meta mensal', () => {
+    const outro = dados()
+    outro.configuracoes.metaDoMes = { mes: '2027-04', horas: 34 }
+    expect(juntar(dados(), outro).dados.configuracoes.metaDoMes).toBeNull()
+    expect(juntar(dados({}, null), outro).dados.configuracoes.metaDoMes).toEqual({
+      mes: '2027-04',
+      horas: 34,
+    })
   })
 })

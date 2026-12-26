@@ -8,7 +8,7 @@ export function PaginaNaoEncontrada() {
       <CabecalhoPagina titulo="Página não encontrada" />
       <p className="text-muted-foreground mb-4">O endereço acessado não existe.</p>
       <Button asChild>
-        <Link to="/">Voltar para a Principal</Link>
+        <Link to="/">Voltar para Hoje</Link>
       </Button>
     </>
   )

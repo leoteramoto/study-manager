@@ -7,7 +7,7 @@
 ## O projeto
 O Study Manager é uma SPA/PWA local-first para planejar e controlar estudos de concurso. Ela substitui planilhas manuais. Não tem servidor nem login, e todos os dados ficam no IndexedDB do navegador, com backup em JSON. O uso principal é no computador; o celular vem depois.
 
-A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF12 e RN01–RN61 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9).
+A especificação completa está em `docs/ESPECIFICACAO.md`. **Ela é a fonte da verdade.** As regras são citadas pelo número: RF01–RF18 e RN01–RN107 (RF11 e RN40–RN53: backup no Google Drive, Fase 7; RF12 e RN54–RN61: juntar dois aparelhos, Fase 9; RF13–RF18 e RN62–RN107: acompanhamento de estudos, Fase 10).
 
 ## Stack
 React + TypeScript (strict) + Vite · Tailwind CSS + shadcn/ui · React Router · Dexie (IndexedDB) · Zod · date-fns + @date-fns/tz · vite-plugin-pwa · Vitest + Testing Library + fake-indexeddb · Playwright · ESLint + Prettier.
@@ -34,7 +34,7 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 2. **A virada do mês é um filtro de data no fuso configurado.** Não existe rotina que zere dados.
 3. **O tempo do cronômetro vem do relógio** (`acumuladoSeg + (agora − segmentoInicioEm)`), nunca da contagem de ticks. Heartbeat a cada 5 s; um intervalo maior que 30 s indica suspensão, e então a sessão é pausada no último heartbeat.
 4. **Nenhum registro de estudo é gravado sem confirmação explícita do usuário.**
-5. **Não existe exclusão física.** Objetivos e matérias são arquivados; registros recebem exclusão lógica (`excluidoEm`). As únicas exceções são a restauração de backup e a junção (RN57, que unifica cadastros repetidos sem perder registros), confirmadas pelo usuário.
+5. **Não existe exclusão física.** Objetivos e matérias são arquivados; registros recebem exclusão lógica (`excluidoEm`). As únicas exceções são a restauração de backup e a junção (RN57 e RN98, que unificam cadastros e tópicos repetidos sem perder registros), confirmadas pelo usuário.
 6. A **sigla** do objetivo e o **objetivo** de uma matéria são imutáveis. O código `NomeDaMatéria-SIGLA` é único e é recalculado quando a matéria é renomeada.
 7. Registros do cronômetro podem ser excluídos, mas **não editados**. Só lançamentos manuais podem ser editados.
 8. Todo backup importado é dado não confiável: validar com Zod, conferir o checksum e a integridade referencial, e substituir ou juntar tudo numa única transação.
@@ -48,7 +48,7 @@ Antes de dizer que uma tarefa está pronta, rode `lint`, `test` e `build`.
 - Datas-hora gravadas em ISO UTC; datas de calendário em `YYYY-MM-DD`, calculadas no fuso configurado.
 
 ## Como trabalhar
-- **Fase atual: 9** (juntar dados de dois aparelhos; plano aprovado em 2026-12-24). Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
+- **Fase atual: 10** (acompanhamento de estudos, em duas entregas; plano aprovado em 2026-12-25). Só entra no ar com o ok do usuário no pull request. O app está em https://leoteramoto.github.io/study-manager/.
 - Uma fase por vez (veja o plano na especificação). **O plano de cada fase precisa da aprovação do usuário**; aprovado, as etapas seguem as regras de "Autonomia" abaixo.
 - **Não invente regras de negócio** e não altere requisitos confirmados. Diante de ambiguidade, conflito ou caso não coberto, **pare e pergunte**.
 - Ao propor algo, separe o que é **requisito confirmado**, o que é **sugestão** e o que é **pendência**.
@@ -145,7 +145,7 @@ Pode fazer **sem perguntar**:
 - **Checksum** = SHA-256 do `JSON.stringify(dados)` compacto; o arquivo sai indentado e a indentação não entra no hash. Bytes fora de `dados` (ex.: `exportadoEm`) não são cobertos, como na especificação.
 - **Exportar valida o próprio arquivo** com `validarArquivoBackup` antes de baixar; se falhar, não baixa e mostra o erro.
 - **Validação estrita do arquivo** (rejeita o arquivo inteiro): chaves desconhecidas, ids que não são UUID ou repetidos em qualquer tabela, nome não normalizado, descrição com espaços nas pontas, cor fora de `#rrggbb`, peso com mais de uma casa, `data` que não passa em `dataValida`, `duracaoSeg` < 60, manual com `inicio`/`fim`/planejado, cronômetro sem eles, `origem` incompatível com `tipoEncerramento`, fuso ou som desconhecidos, código ≠ `gerarCodigo(nome, sigla)`, sigla/código repetidos, FKs inexistentes, `registro.objetivoId` ≠ objetivo da matéria, planejamento com matéria arquivada ou de objetivo arquivado. Tamanho ≤ 50 MB conferido antes de ler o arquivo.
-- **Ordem da validação:** JSON → envelope (Zod) → checksum → versão/migração → conteúdo (Zod) → integridade. O conteúdo só é validado depois da migração. `MIGRACOES` está vazio (só existe a versão 1). `SCHEMA_VERSION` do banco vem de `VERSAO_SCHEMA` do domínio.
+- **Ordem da validação:** JSON → envelope (Zod) → checksum → versão/migração → conteúdo (Zod) → integridade. O conteúdo só é validado depois da migração. `MIGRACOES` tem a conversão da versão 1 para a 2 (Fase 10). `SCHEMA_VERSION` do banco vem de `VERSAO_SCHEMA` do domínio.
 - **Restauração:** sessão conferida antes e de novo dentro da transação `rw` (que inclui `sessaoAtiva`). Depois do sucesso, `BroadcastChannel` (`study-manager:restauracao`) faz as **outras** abas recarregarem sozinhas. Ouvir e avisar usam **o mesmo objeto** do canal; com objetos diferentes, a própria aba receberia o aviso.
 - **Cópia antes de restaurar (substitui a recarga automática da própria aba):** no diálogo de confirmação, primeiro o botão "Baixar cópia dos dados atuais"; "Substituir dados" só habilita depois dele. A cópia (`gerarCopiaSeguranca`) é gerada com `montarArquivoBackup` **sem validar** (guarda o que existe), no formato da RN32 e com o nome `study-manager-antes-da-restauracao-AAAA-MM-DD-HHmm.json`. Se nem a leitura funcionar: "Não foi possível copiar os dados atuais." e uma segunda confirmação explícita ("Seguir sem cópia") para habilitar a substituição. No modo de banco com falha não há cópia. Depois do sucesso, a aba que restaurou **não recarrega sozinha**: o diálogo "Backup restaurado" não fecha por Esc nem por clique fora, só pelo botão "Recarregar" (uma recarga automática mata a URL do blob e pode cancelar o download da cópia, por exemplo com "perguntar onde salvar").
 - **Sem `crypto.subtle`** (http fora de localhost): exportar e importar mostram `MENSAGEM_SEM_CRIPTOGRAFIA`.
@@ -200,6 +200,24 @@ Pode fazer **sem perguntar**:
 - **Visual da lista do Planejamento:** a matéria vem primeiro (▶, cor, nome e a sigla do objetivo em tamanho menor), sem a coluna Código; a % tem uma barra na cor da matéria, limitada a 100%; "Meta atingida" fica ao lado do nome. O layout depende da largura do card (`@container`, 48rem): abaixo disso, cada matéria vira um bloco; os `role` explícitos mantêm a semântica de tabela.
 - **Voltar do Encerrar:** Cancelar, "x" e Esc na revisão (`voltarDoEncerramento`) devolvem a sessão como estava. Se corria, o tempo da revisão conta (se o computador dormiu nela, vale a RN19). A sessão anterior fica só em memória e é conferida contra a gravada; sem ela (página recarregada, outra aba), volta pausada. Nenhum campo novo no banco. Com o tempo concluído não há volta.
 - **Tela na hora do clique:** `useSessaoImediata` mostra o resultado da ação antes de o banco terminar de gravar e volta ao banco se falhar. Motivo: no Samsung Internet (Galaxy S21) iniciar e pausar demoraram ~50 s para aparecer; a causa não foi reproduzida.
+
+## Decisões da Fase 10 (acompanhamento de estudos, entrega 1)
+- **Aprovadas pelo usuário:** a fila de "Uma matéria por vez" começa pela mais adiantada na meta do mês; no mês da prova, os dias contam só até a véspera; duas entregas, um pull request cada.
+- **Formato 2:** `domain/migracao.ts` converte banco e backup com as mesmas funções. `TelaAtualizacaoDados` exige a cópia no formato 1 antes de `inicializarBanco`; depois da conversão, `avisarRestauracao()` faz as outras abas recarregarem (a versão anterior já ouve esse canal, e sem isso reabriria o banco convertido).
+- **Voltar atrás:** `git revert` do merge **não basta** (o app antigo recusa um banco mais novo). O commit `8704edb` (substitui o `190a76e` e o `cd19fa8`) tem as telas antigas com o formato 2 e abre os dados novos sem perder nada: é para ele que se volta. Testado.
+- **Onde fica cada regra:** `domain/semana.ts` (cotas e ritmos), `domain/sugestoes.ts` (ordem sugerida e revisões de hoje), `domain/topicos.ts` (situação e próxima revisão), `domain/edital.ts` (leitura e plano da importação). As cotas usam só os registros do mês; "Alternar" lê o último estudo pelo índice `[materiaId+data]`.
+- **Desfazer a teoria** desfaz também as revisões do tópico. Marcar, desfazer e importar disparam o backup no Drive (RN43); criar, editar, mover e arquivar tópico não, como no cadastro.
+- **Título repetido** na matéria é bloqueado também quando o outro tópico está arquivado.
+- **Entrega 2:** a troca de edital (RN92, RN94, RN95) fica para ela: hoje, um arquivo que não traz todos os tópicos ativos do objetivo é recusado sem alterar nada. `metaDoMes` e `semanasRetaFinal` já existem nos dados, mas ainda não são usados.
+
+### Calendário e simplificação (mesma entrega, aprovados em 2026-12-25)
+- **Telas:** Hoje (`/`), Calendário, Matérias (junta Cadastro e Tópicos), Estatísticas e Configurações; `/plano`, `/topicos` e `/cadastro` redirecionam. `app/navegacao.ts` alimenta a barra lateral e a de baixo (`BarraInferior`, menos de 1024 px). Nas seções antigas deste arquivo, "Principal" é a tela Hoje, "planejamento" são as matérias do mês (o nome continua na tabela e no código), o peso fica em Matérias e a meta, no diálogo "Mudar meta".
+- **Aprovado pelo usuário:** horas por dia da semana (padrão) com ajuste de um dia; o calendário abre na semana, com opção do mês; dia sem estudo não recebe plano, mas estudar nele continua permitido.
+- **`domain/calendario.ts` é puro e nada dele é gravado:** só `minutosPorDia` (segunda a domingo, ou `null` sem calendário), `ajustesDia` e `blocoMinimoMin` ficam em `configuracoes`. Esses campos podem faltar em bancos e backups do formato 2 já criados: `garantirConfiguracoesPadrao` e o `.default` do esquema completam.
+- **Decidido na implementação:** o calendário vai até o fim do mês seguinte; revisão ocupa 20 min e vem primeiro; "Começar" no calendário usa os minutos previstos sem mudar o último valor lembrado; matéria nova entra no mês por padrão; o lembrete de backup só aparece com algum estudo registrado; no celular, com sessão aberta, o cronômetro vem antes do estudo de hoje.
+- **Ajustes pedidos pelo usuário depois do teste (2026-12-25):** tempo mínimo por matéria configurável (30 min); "Desfazer folga" na janela do dia, que não fecha ao marcar; estudado e previsto com marcas diferentes (`Marcador`) e legenda.
+- **Bloco mínimo (RN102):** a cota da semana pode ser passada para completar o mínimo, e a semana seguinte desconta. Só no calendário, o empate do "Equilibrado" vai para a menos adiantada no mês; sem isso, com pouca hora por semana, as primeiras da tabela seriam sempre as escolhidas.
+- **Guia (RN106):** o passo 2 ocupa a tela Hoje sozinho enquanto não houver meta, sessão nem registro no mês. Nos E2E, `concluirGuia` passa por ele.
 
 ## Pendências conhecidas
 - **Aviso de dados novos no outro aparelho:** não existe; o usuário precisa lembrar de juntar. Sugestão para depois, só com aprovação.

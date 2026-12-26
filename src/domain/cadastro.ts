@@ -1,9 +1,11 @@
 // Validações e regras de ordem do cadastro de objetivos e matérias. Funções puras.
 import { z } from 'zod'
 import { normalizarNome, normalizarSigla, TAMANHO_MAXIMO_SIGLA, validarSigla } from './codigo'
+import { dataValida } from './tempo'
 
 export const TAMANHO_MAXIMO_NOME = 60
 export const TAMANHO_MAXIMO_DESCRICAO = 500
+export const TAMANHO_MAXIMO_BLOCO = 120
 
 const MENSAGENS_SIGLA = {
   vazia: 'Informe a sigla.',
@@ -28,6 +30,20 @@ const esquemaSigla = z
     const problema = validarSigla(sigla)
     if (problema) ctx.addIssue({ code: 'custom', message: MENSAGENS_SIGLA[problema] })
   })
+
+/** Desconto por erro, em acertos: de 0 a 1, com até 4 casas (RN62). */
+export const esquemaDesconto = z
+  .number('Informe um número de 0 a 1.')
+  .min(0, 'O desconto deve ser de 0 a 1.')
+  .max(1, 'O desconto deve ser de 0 a 1.')
+  .refine((v) => Number(v.toFixed(4)) === v, 'O desconto aceita até 4 casas decimais.')
+
+/** Dados do concurso, todos opcionais (RN62). */
+export const esquemaConcurso = z.object({
+  dataProva: z.string().refine(dataValida, 'Informe uma data válida.').nullable(),
+  descontoPorErro: esquemaDesconto.nullable(),
+})
+export type DadosConcurso = z.input<typeof esquemaConcurso>
 
 export const esquemaObjetivo = z.object({ nome: esquemaNome, sigla: esquemaSigla })
 export const esquemaRenomearObjetivo = z.object({ nome: esquemaNome })

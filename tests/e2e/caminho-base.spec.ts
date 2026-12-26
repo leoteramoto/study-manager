@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { concluirGuia } from './apoio/telas'
 
 // Build servido sob /study-manager/, como no GitHub Pages (Fase 8, Etapa 2).
 // Roda só nos projetos *-base do playwright.config.ts. Ticks pelo worker de
@@ -38,8 +39,8 @@ test('abre, navega, toca o som e registra o service worker sob o caminho', async
 
   await page.goto('./')
   expect(new URL(page.url()).pathname).toBe(BASE)
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
-  for (const titulo of ['Cadastro', 'Estatísticas', 'Configurações']) {
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
+  for (const titulo of ['Calendário', 'Matérias', 'Estatísticas', 'Configurações']) {
     await irPara(page, titulo)
   }
 
@@ -58,7 +59,7 @@ test('abre, navega, toca o som e registra o service worker sob o caminho', async
   await page.reload()
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
   await expect(page.getByRole('heading', { level: 1, name: 'Configurações' })).toBeVisible()
-  await irPara(page, 'Principal')
+  await irPara(page, 'Hoje')
 
   expect(caminhos.length).toBeGreaterThan(0)
   expect(caminhos.filter((c) => !c.startsWith(BASE))).toEqual([])
@@ -72,7 +73,7 @@ test('o worker do cronômetro carrega sob o caminho e o tempo corre', async ({
   const origem = origemDe(baseURL)
   const caminhos = registrarCaminhos(context, origem)
 
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: 'Novo objetivo' }).click()
   const objetivo = page.getByRole('dialog', { name: 'Novo objetivo' })
   await objetivo.getByLabel('Nome').fill('Polícia Federal')
@@ -89,12 +90,7 @@ test('o worker do cronômetro carrega sob o caminho e o tempo corre', async ({
   await materia.getByRole('button', { name: 'Criar matéria' }).click()
   await expect(materia).toBeHidden()
 
-  await irPara(page, 'Principal')
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  await plano.getByLabel('Matemática-PF').check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
+  await concluirGuia(page, '20')
 
   await page.getByLabel('Minutos').fill('5')
   await page.getByLabel('Matéria', { exact: true }).selectOption({ label: 'Matemática-PF' })

@@ -3,6 +3,7 @@ import { TriangleAlertIcon } from 'lucide-react'
 import { AvisoErro } from '@/components/AvisoErro'
 import { Button } from '@/components/ui/button'
 import { obterConfiguracoes } from '@/db/configuracoesRepositorio'
+import { existeRegistro } from '@/db/registrosRepositorio'
 import { DIAS_LEMBRETE_BACKUP, precisaLembreteBackup } from '@/domain/backup'
 import { ultimoBackupConsiderado } from '@/domain/backupNuvem'
 import { formatarDataHoraNoFuso } from '@/domain/tempo'
@@ -11,18 +12,19 @@ import { useAgora } from '@/lib/useAgora'
 import { useExportarBackup } from './useExportarBackup'
 
 /**
- * Faixa discreta no topo quando o backup está atrasado (RN34). Não pode ser
+ * Faixa discreta no topo quando já há estudos e o backup está atrasado (RN34). Não pode ser
  * dispensada. Considera também o último envio ao Google Drive (RN50); o botão
  * continua só baixando o arquivo.
  */
 export function LembreteBackup() {
   const configuracoes = useLiveQuery(obterConfiguracoes)
   const estadoNuvem = useEstadoNuvem()
+  const temEstudos = useLiveQuery(existeRegistro)
   const agora = useAgora()
   const { exportar, exportando, erro, limparErro } = useExportarBackup()
 
   // Com o recurso do Drive ligado, espera o estado da nuvem para não piscar.
-  if (!configuracoes || estadoNuvem === undefined) return null
+  if (!configuracoes || !temEstudos || estadoNuvem === undefined) return null
   const ultimo = ultimoBackupConsiderado(
     configuracoes.ultimoBackupEm,
     estadoNuvem?.ultimoEnvioEm ?? null,

@@ -7,15 +7,28 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { z } from 'zod'
 import { arredondarPeso, esquemaMetaMensal, PESO_MAXIMO, PESO_MINIMO } from './calculos'
-import { TAMANHO_MAXIMO_DESCRICAO, TAMANHO_MAXIMO_NOME } from './cadastro'
+import {
+  esquemaDesconto,
+  TAMANHO_MAXIMO_BLOCO,
+  TAMANHO_MAXIMO_DESCRICAO,
+  TAMANHO_MAXIMO_NOME,
+} from './cadastro'
 import { chaveComparacao, gerarCodigo, normalizarNome, validarSigla } from './codigo'
 import { DURACAO_MAXIMA_MIN, DURACAO_MINIMA_MIN, DURACAO_MINIMA_REGISTRO_SEG } from './cronometro'
+import {
+  esquemaAjustes,
+  BLOCO_MINIMO_PADRAO,
+  esquemaBlocoMinimo,
+  esquemaMinutosPorDia,
+} from './disponibilidade'
+import { converterDadosV1 } from './migracao'
 import { dataValida } from './tempo'
+import { esquemaIntervalos, LIMITES_TOPICO, PRIORIDADES } from './topicos'
 
 export const APP_BACKUP = 'study-manager'
 
 /** Versão atual do formato dos dados (igual à versão do schema do banco). */
-export const VERSAO_SCHEMA = 1
+export const VERSAO_SCHEMA = 2
 
 /** Limite conferido antes de ler o arquivo, para não travar a aba. */
 export const TAMANHO_MAXIMO_BACKUP_BYTES = 50 * 1024 * 1024
@@ -40,6 +53,18 @@ const nome = z
   .max(TAMANHO_MAXIMO_NOME)
   .refine((texto) => normalizarNome(texto) === texto, 'o nome tem espaços sobrando')
 
+/** Texto opcional: sem espaços nas pontas e nunca vazio (vazio é `null`). */
+function textoOpcional(maximo: number) {
+  return z
+    .string()
+    .min(1)
+    .max(maximo)
+    .refine((texto) => texto.trim() === texto, 'o texto tem espaços sobrando')
+    .nullable()
+}
+
+const dataCalendario = z.string().refine(dataValida, 'data inválida')
+
 /** Contexto que vem de fora do domínio (lista de sons e validação de fuso do `Intl`). */
 export interface ContextoBackup {
   idsSons: readonly string[]
@@ -47,15 +72,23 @@ export interface ContextoBackup {
 }
 
 function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
-  const objetivo = z.strictObject({
-    id,
-    nome,
-    sigla: z.string().refine((sigla) => validarSigla(sigla) === null, 'sigla inválida'),
-    ordem: z.number(),
-    ativo: z.boolean(),
-    criadoEm: instante,
-    atualizadoEm: instante,
-  })
+  const objetivo = z
+    .strictObject({
+      id,
+      nome,
+      sigla: z.string().refine((sigla) => validarSigla(sigla) === null, 'sigla inválida'),
+      ordem: z.number(),
+      ativo: z.boolean(),
+      dataProva: dataCalendario.nullable(),
+      descontoPorErro: esquemaDesconto.nullable(),
+      semanasRetaFinal: z.number().int().min(1).max(52).nullable(),
+      criadoEm: instante,
+      atualizadoEm: instante,
+    })
+    .refine(
+      (o) => o.semanasRetaFinal === null || o.dataProva !== null,
+      'a reta final exige a data da prova',
+    )
 
   const materia = z.strictObject({
     id,
@@ -68,6 +101,7 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
       .max(TAMANHO_MAXIMO_DESCRICAO)
       .refine((texto) => texto.trim() === texto, 'a descrição tem espaços sobrando')
       .nullable(),
+    bloco: textoOpcional(TAMANHO_MAXIMO_BLOCO),
     cor: z.string().regex(/^#[0-9a-f]{6}$/, 'cor inválida'),
     ordem: z.number(),
     ativo: z.boolean(),
@@ -129,6 +163,49 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
       }
     })
 
+  const topico = z.strictObject({
+    id,
+    materiaId: id,
+    titulo: z
+      .string()
+      .min(1)
+      .max(LIMITES_TOPICO.titulo)
+      .refine((texto) => normalizarNome(texto) === texto, 'o título tem espaços sobrando'),
+    codigo: textoOpcional(LIMITES_TOPICO.codigo),
+    prioridade: z.enum(PRIORIDADES).nullable(),
+    ordem: z.number(),
+    ativo: z.boolean(),
+    idsEquivalentes: z.array(id),
+    criadoEm: instante,
+    atualizadoEm: instante,
+  })
+
+  const marcacao = z.strictObject({
+    id,
+    topicoId: id,
+    tipo: z.enum(['teoria', 'revisao']),
+    data: dataCalendario,
+    excluidoEm: instante.nullable(),
+    criadoEm: instante,
+    atualizadoEm: instante,
+  })
+
+  const quantidade = z.number().int().min(0).max(1000)
+  const questoes = z
+    .strictObject({
+      id,
+      materiaId: id,
+      topicoId: id.nullable(),
+      data: dataCalendario,
+      certas: quantidade,
+      erradas: quantidade,
+      emBranco: quantidade,
+      excluidoEm: instante.nullable(),
+      criadoEm: instante,
+      atualizadoEm: instante,
+    })
+    .refine((q) => q.certas + q.erradas + q.emBranco > 0, 'o lançamento não tem questões')
+
   const configuracoes = z.strictObject({
     id: z.literal('app'),
     metaMensalHoras: esquemaMetaMensal.nullable(),
@@ -138,6 +215,18 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
     volume: z.number().min(0).max(1),
     notificacoesAtivas: z.boolean(),
     ultimoBackupEm: instante.nullable(),
+    ritmoEstudo: z.enum(['umaPorVez', 'equilibrado', 'alternar']),
+    intervalosRevisaoDias: esquemaIntervalos,
+    metaDoMes: z
+      .strictObject({
+        mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'mês inválido'),
+        horas: esquemaMetaMensal,
+      })
+      .nullable(),
+    // Ausentes nos arquivos feitos pela versão de teste da Fase 10.
+    minutosPorDia: esquemaMinutosPorDia.nullable().default(null),
+    ajustesDia: esquemaAjustes.default([]),
+    blocoMinimoMin: esquemaBlocoMinimo.default(BLOCO_MINIMO_PADRAO),
     schemaVersion: z.number().int().min(1),
   })
 
@@ -146,6 +235,9 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
     materias: z.array(materia),
     planejamento: z.array(itemPlanejamento),
     registros: z.array(registro),
+    topicos: z.array(topico),
+    marcacoes: z.array(marcacao),
+    questoes: z.array(questoes),
     configuracoes,
   })
 }
@@ -173,15 +265,18 @@ export async function calcularChecksum(texto: string): Promise<string> {
 /** `study-manager-backup-YYYY-MM-DD-HHmm.json`, no fuso configurado (RN32). */
 /**
  * `backup`: exportação comum. `antesDaRestauracao`: cópia dos dados atuais
- * feita antes de restaurar; `antesDaJuncao`: antes de juntar (mesmo formato,
- * também restauráveis).
+ * feita antes de restaurar; as demais, antes de juntar, de importar um edital e
+ * de converter o banco (mesmo formato, também restauráveis).
  */
-export type TipoArquivoBackup = 'backup' | 'antesDaRestauracao' | 'antesDaJuncao'
+export type TipoArquivoBackup =
+  'backup' | 'antesDaRestauracao' | 'antesDaJuncao' | 'antesDoEdital' | 'antesDaAtualizacao'
 
 const PREFIXOS_ARQUIVO: Record<TipoArquivoBackup, string> = {
   backup: 'study-manager-backup',
   antesDaRestauracao: 'study-manager-antes-da-restauracao',
   antesDaJuncao: 'study-manager-antes-da-juncao',
+  antesDoEdital: 'study-manager-antes-do-edital',
+  antesDaAtualizacao: 'study-manager-antes-da-atualizacao',
 }
 
 export function nomeArquivoBackup(
@@ -212,15 +307,26 @@ export async function montarArquivoBackup(
   fuso: string,
   tipo: TipoArquivoBackup = 'backup',
 ): Promise<ArquivoBackup> {
+  return montarArquivo(dados, VERSAO_SCHEMA, agora, fuso, tipo)
+}
+
+/** Também monta a cópia de um banco ainda no formato 1 (RN97), que a versão anterior lê. */
+export async function montarArquivo(
+  dados: Readonly<Record<string, unknown> & { configuracoes: object }>,
+  schemaVersion: number,
+  agora: Date,
+  fuso: string,
+  tipo: TipoArquivoBackup,
+): Promise<ArquivoBackup> {
   const exportadoEm = agora.toISOString()
-  const dadosFinais: DadosBackup = {
+  const dadosFinais = {
     ...dados,
     configuracoes: { ...dados.configuracoes, ultimoBackupEm: exportadoEm },
   }
   const checksum = await calcularChecksum(JSON.stringify(dadosFinais))
   const envelope = {
     app: APP_BACKUP,
-    schemaVersion: VERSAO_SCHEMA,
+    schemaVersion,
     exportadoEm,
     checksum,
     dados: dadosFinais,
@@ -244,8 +350,7 @@ export function tamanhoBackupAceito(bytes: number): boolean {
 /** Migração de `n` para `n + 1`, indexada por `n`. */
 export type Migracao = (dados: unknown) => unknown
 
-/** Nenhuma migração ainda: só existe a versão 1. */
-export const MIGRACOES: Readonly<Record<number, Migracao>> = {}
+export const MIGRACOES: Readonly<Record<number, Migracao>> = { 1: converterDadosV1 }
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
 
@@ -310,6 +415,10 @@ export function verificarIntegridade(dados: DadosBackup): string[] {
     ['matérias', dados.materias.map((m) => m.id)],
     ['planejamento', dados.planejamento.map((p) => p.materiaId)],
     ['registros', dados.registros.map((r) => r.id)],
+    // Os ids equivalentes também não podem pertencer a dois tópicos (RN93).
+    ['tópicos', dados.topicos.flatMap((t) => [t.id, ...t.idsEquivalentes])],
+    ['marcações', dados.marcacoes.map((m) => m.id)],
+    ['questões', dados.questoes.map((q) => q.id)],
   ] as const
   for (const [tabela, ids] of tabelas) {
     if (primeiroDuplicado(ids)) problemas.push(`Há identificadores repetidos em ${tabela}.`)
@@ -351,6 +460,28 @@ export function verificarIntegridade(dados: DadosBackup): string[] {
       problemas.push(
         `O registro de ${registro.data} (${materia.codigo}) aponta para o objetivo errado.`,
       )
+    }
+  }
+
+  const topicos = new Map(dados.topicos.map((t) => [t.id, t]))
+  for (const topico of dados.topicos) {
+    if (!materias.has(topico.materiaId)) {
+      problemas.push(`O tópico "${topico.titulo}" aponta para uma matéria que não existe.`)
+    }
+  }
+  for (const marcacao of dados.marcacoes) {
+    if (!topicos.has(marcacao.topicoId)) {
+      problemas.push(`A marcação de ${marcacao.data} aponta para um tópico que não existe.`)
+    }
+  }
+  for (const questoes of dados.questoes) {
+    if (!materias.has(questoes.materiaId)) {
+      problemas.push(`As questões de ${questoes.data} apontam para uma matéria que não existe.`)
+    } else if (
+      questoes.topicoId !== null &&
+      topicos.get(questoes.topicoId)?.materiaId !== questoes.materiaId
+    ) {
+      problemas.push(`As questões de ${questoes.data} apontam para o tópico errado.`)
     }
   }
 

@@ -30,7 +30,7 @@ test('dentro de um iframe de outra origem, só aparece o aviso', async ({
   const quadro = page.frameLocator('iframe')
   await expect(quadro.getByRole('heading', { level: 1, name: AVISO })).toBeVisible()
   await expect(quadro.getByRole('navigation')).toHaveCount(0)
-  await expect(quadro.getByRole('heading', { name: 'Principal' })).toHaveCount(0)
+  await expect(quadro.getByRole('heading', { name: 'Hoje' })).toHaveCount(0)
 
   // Nada do app foi iniciado no quadro: nem service worker, nem banco.
   const frame = page.frames().find((f) => f.url().startsWith(app.origin))
@@ -47,6 +47,6 @@ test('dentro de um iframe de outra origem, só aparece o aviso', async ({
 
 test('fora de iframe, o app abre normalmente e sem o aviso', async ({ page }) => {
   await page.goto('./')
-  await expect(page.getByRole('heading', { level: 1, name: 'Principal' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
   await expect(page.getByText(AVISO)).toHaveCount(0)
 })

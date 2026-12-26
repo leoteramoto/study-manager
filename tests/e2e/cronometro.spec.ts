@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { semViolacoes } from './apoio/nuvem'
+import { concluirGuia } from './apoio/telas'
 
 // O build do E2E usa VITE_FONTE_TICKS=principal (ver playwright.config.ts): os
 // ticks vêm do setInterval da página, que o page.clock controla. O worker só
@@ -8,7 +9,7 @@ import { semViolacoes } from './apoio/nuvem'
 const INICIO = new Date('2026-11-22T10:00:00-03:00')
 
 async function prepararPlano(page: Page) {
-  await page.goto('./#/cadastro')
+  await page.goto('./#/materias')
   await page.getByRole('button', { name: 'Novo objetivo' }).click()
   const objetivo = page.getByRole('dialog', { name: 'Novo objetivo' })
   await objetivo.getByLabel('Nome').fill('Polícia Federal')
@@ -26,12 +27,7 @@ async function prepararPlano(page: Page) {
   await materia.getByRole('button', { name: 'Criar matéria' }).click()
   await expect(materia).toBeHidden()
 
-  await page.getByRole('link', { name: 'Principal' }).first().click()
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  await plano.getByLabel('Matemática-PF').check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
+  await concluirGuia(page, '20')
 }
 
 async function iniciar(page: Page, minutos: number) {
@@ -56,7 +52,7 @@ test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: INICIO })
 })
 
-test('fluxo completo: iniciar, fim do tempo, confirmar e ver na Principal', async ({ page }) => {
+test('fluxo completo: iniciar, fim do tempo, confirmar e ver na tela Hoje', async ({ page }) => {
   await prepararPlano(page)
   await iniciar(page, 2)
   await expect(page.getByRole('link', { name: /^Sessão ativa: Matemática-PF/ })).toBeVisible()
@@ -78,9 +74,9 @@ test('fluxo completo: iniciar, fim do tempo, confirmar e ver na Principal', asyn
   await dialogo.getByRole('button', { name: 'Confirmar' }).click()
   await expect(dialogo).toBeHidden()
 
-  // Colunas: Matéria | % | Peso | Tempo | Meta | Restante | Ações
+  // Colunas: Matéria | % | Tempo | Meta | Restante | Ações
   const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
-  await expect(linha.getByRole('cell').nth(3)).toHaveText('0h02')
+  await expect(linha.getByRole('cell').nth(2)).toHaveText('0h02')
   await expect(page.getByRole('button', { name: 'Iniciar' })).toBeVisible()
 
   // Fecha o fluxo da Fase 6: o registro confirmado aparece nas Estatísticas.
@@ -112,7 +108,7 @@ test('fechar e reabrir a aba mostra a sessão interrompida', async ({ page }) =>
   await confirmacao.getByRole('button', { name: 'Confirmar' }).click()
   await expect(confirmacao).toBeHidden()
   const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
-  await expect(linha.getByRole('cell').nth(3)).toHaveText('0h01')
+  await expect(linha.getByRole('cell').nth(2)).toHaveText('0h01')
 })
 
 test('o botão da lista inicia na hora e fica bloqueado durante a sessão', async ({ page }) => {
@@ -132,7 +128,7 @@ test('o botão da lista inicia na hora e fica bloqueado durante a sessão', asyn
 
 test('trocar a matéria no meio do estudo grava tudo na nova matéria', async ({ page }) => {
   await prepararPlano(page)
-  await page.getByRole('link', { name: 'Cadastro' }).first().click()
+  await page.getByRole('link', { name: 'Matérias' }).first().click()
   await page
     .getByRole('listitem')
     .filter({ hasText: 'Polícia Federal' })
@@ -142,12 +138,7 @@ test('trocar a matéria no meio do estudo grava tudo na nova matéria', async ({
   await nova.getByLabel('Nome').fill('Direito')
   await nova.getByRole('button', { name: 'Criar matéria' }).click()
   await expect(nova).toBeHidden()
-  await page.getByRole('link', { name: 'Principal' }).first().click()
-  await page.getByRole('button', { name: 'Editar planejamento' }).click()
-  const plano = page.getByRole('dialog', { name: 'Editar planejamento' })
-  await plano.getByLabel('Direito-PF').check()
-  await plano.getByRole('button', { name: 'Salvar' }).click()
-  await expect(plano).toBeHidden()
+  await page.getByRole('link', { name: 'Hoje' }).first().click()
 
   await iniciar(page, 2)
   await avancar(page, 60_000)
@@ -163,7 +154,7 @@ test('trocar a matéria no meio do estudo grava tudo na nova matéria', async ({
   await dialogo.getByRole('button', { name: 'Confirmar' }).click()
   await expect(dialogo).toBeHidden()
   const estudado = (codigo: string) =>
-    page.getByRole('table').getByRole('row').filter({ hasText: codigo }).getByRole('cell').nth(3)
+    page.getByRole('table').getByRole('row').filter({ hasText: codigo }).getByRole('cell').nth(2)
   await expect(estudado('Direito PF')).toHaveText('0h02')
   await expect(estudado('Matemática PF')).toHaveText('0h00')
 })

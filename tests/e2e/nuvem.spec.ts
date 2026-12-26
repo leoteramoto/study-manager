@@ -34,7 +34,7 @@ async function gravacoes(page: Page): Promise<number> {
 
 /** Sessão de 1 min do cronômetro que termina e espera a confirmação. */
 async function sessaoDeUmMinuto(page: Page) {
-  await page.getByRole('link', { name: 'Principal' }).first().click()
+  await page.getByRole('link', { name: 'Hoje' }).first().click()
   await page.getByLabel('Minutos').fill('1')
   await page.getByLabel('Matéria', { exact: true }).selectOption({ index: 1 })
   await page.getByRole('button', { name: 'Iniciar' }).click()
@@ -91,9 +91,9 @@ test('popup negado no Confirmar: a sessão é gravada, fica pendente e "Reconect
   await dialogo.getByRole('button', { name: 'Confirmar' }).click()
   await expect(dialogo).toBeHidden()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  // A sessão foi gravada normalmente: 1 min na tabela da Principal.
+  // A sessão foi gravada normalmente: 1 min na tabela da tela Hoje.
   const linha = page.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
-  await expect(linha.getByRole('cell').nth(3)).toHaveText('0h01')
+  await expect(linha.getByRole('cell').nth(2)).toHaveText('0h01')
 
   await page.clock.runFor(5000)
   const reconectar = page.getByRole('button', { name: 'Reconectar Google Drive' })
@@ -151,7 +151,7 @@ test.describe('navegador vazio e Drive com mais registros', () => {
       expect(await gravacoes(pagina)).toBe(1) // nada enviado
 
       // O link leva à seção, com foco no título.
-      await pagina.getByRole('link', { name: 'Principal' }).first().click()
+      await pagina.getByRole('link', { name: 'Hoje' }).first().click()
       await indicador.click()
       await expect(pagina.getByRole('heading', { name: 'Google Drive' })).toBeFocused()
 
@@ -175,9 +175,9 @@ test.describe('navegador vazio e Drive com mais registros', () => {
       await sucesso.getByRole('button', { name: 'Recarregar' }).click()
 
       // Depois de recarregar: os dados estão lá e a suspensão sumiu.
-      await pagina.goto('./#/cadastro')
+      await pagina.goto('./#/materias')
       await expect(
-        pagina.getByRole('button', { name: 'Polícia Federal', exact: true }),
+        pagina.getByRole('button', { name: 'Mais ações: Polícia Federal' }),
       ).toBeVisible()
       await expect(indicador).toBeHidden()
       await pagina.goto('./#/configuracoes')
@@ -249,10 +249,10 @@ test('dois aparelhos: juntar nos dois deixa os mesmos estudos, sem duplicar', as
     await expect(secaoDrive(pagina).getByTestId('situacao-nuvem')).toHaveText('Em dia.')
   }
   const conferirTotal = async (pagina: Page) => {
-    await pagina.getByRole('link', { name: 'Principal' }).first().click()
+    await pagina.getByRole('link', { name: 'Hoje' }).first().click()
     const linhas = pagina.getByRole('table').getByRole('row').filter({ hasText: 'Matemática PF' })
     await expect(linhas).toHaveCount(1)
-    await expect(linhas.getByRole('cell').nth(3)).toHaveText('1h30') // 45 + 45 min
+    await expect(linhas.getByRole('cell').nth(2)).toHaveText('1h30') // 45 + 45 min
     await pagina.goto('./#/configuracoes')
   }
 

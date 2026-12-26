@@ -22,8 +22,8 @@ export function ConfirmarArquivamento({ nome, materiasAtivas, onConfirmar, onFec
     materiasAtivas === 0
       ? 'Este objetivo não tem matérias ativas.'
       : materiasAtivas === 1
-        ? 'A matéria ativa deste objetivo também será arquivada e sairá do planejamento.'
-        : `As ${materiasAtivas} matérias ativas deste objetivo também serão arquivadas e sairão do planejamento.`
+        ? 'A matéria ativa deste objetivo também será arquivada e sairá das matérias do mês.'
+        : `As ${materiasAtivas} matérias ativas deste objetivo também serão arquivadas e sairão das matérias do mês.`
 
   return (
     <AlertDialog

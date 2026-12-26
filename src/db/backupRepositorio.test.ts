@@ -19,7 +19,7 @@ import { arquivarMateria, criarMateria, editarMateria } from './materiasReposito
 import { arquivarObjetivo, criarObjetivo } from './objetivosRepositorio'
 import { popularDadosDeTeste } from './seedDesenvolvimento'
 import type { SessaoAtiva } from './tipos'
-import type { DadosBackup } from '@/domain/backup'
+import { type DadosBackup, VERSAO_SCHEMA } from '@/domain/backup'
 import { MENSAGEM_SEM_CRIPTOGRAFIA } from '@/lib/criptografia'
 
 const AGORA = new Date('2026-11-22T15:00:00.000Z')
@@ -228,6 +228,8 @@ describe('gerarCopiaSeguranca (RN33, passo 8)', () => {
 })
 
 describe('junção com outro aparelho (RN54 a RN59)', () => {
+  const atual = (dados: DadosBackup) => ({ dados, schemaVersionOriginal: VERSAO_SCHEMA })
+
   /** Os dois partem dos mesmos dados; o outro lança um estudo e exclui outro. */
   async function prepararOutro(): Promise<DadosBackup> {
     await cenarioCompleto()
@@ -244,27 +246,27 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
     const outro = await prepararOutro()
     const antes = await lerDadosAtuais()
     const esperado = { registrosNovos: 1, exclusoesRecebidas: 1, nadaMuda: false }
-    expect(await preverJuncao(outro)).toMatchObject(esperado)
+    expect(await preverJuncao(atual(outro))).toMatchObject(esperado)
     expect(await lerDadosAtuais()).toEqual(antes)
 
-    const { resumo, totalRegistros } = await juntarBackup(outro)
+    const { resumo, totalRegistros } = await juntarBackup(atual(outro))
     expect(resumo).toMatchObject(esperado)
     expect(totalRegistros).toBe(antes.registros.length + 1)
     expect(await db.registros.count()).toBe(totalRegistros)
     expect((await db.configuracoes.get('app'))?.metaMensalHoras).toBe(
       antes.configuracoes.metaMensalHoras,
     )
-    expect(await preverJuncao(outro)).toMatchObject({ nadaMuda: true })
+    expect(await preverJuncao(atual(outro))).toMatchObject({ nadaMuda: true })
   })
 
   it('estudo lançado depois da prévia também fica', async () => {
     const outro = await prepararOutro()
-    await preverJuncao(outro)
+    await preverJuncao(atual(outro))
     const [algum] = await db.registros.toArray()
     if (!algum) throw new Error('seed sem registros')
     const id = crypto.randomUUID()
     await db.registros.add({ ...algum, id })
-    await juntarBackup(outro)
+    await juntarBackup(atual(outro))
     expect(await db.registros.get(id)).toBeDefined()
   })
 
@@ -272,7 +274,7 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
     const outro = await prepararOutro()
     const antes = await lerDadosAtuais()
     await db.sessaoAtiva.add(sessaoEmAndamento(antes.materias[0]?.id ?? ''))
-    await expect(juntarBackup(outro)).rejects.toThrow(MENSAGEM_SESSAO_ATIVA)
+    await expect(juntarBackup(atual(outro))).rejects.toThrow(MENSAGEM_SESSAO_ATIVA)
     expect(await lerDadosAtuais()).toEqual(antes)
   })
 
@@ -280,7 +282,7 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
     const outro = await prepararOutro()
     const antes = await lerDadosAtuais()
     vi.spyOn(db.registros, 'bulkAdd').mockRejectedValueOnce(new Error('disco cheio'))
-    await expect(juntarBackup(outro)).rejects.toThrow('disco cheio')
+    await expect(juntarBackup(atual(outro))).rejects.toThrow('disco cheio')
     expect(await lerDadosAtuais()).toEqual(antes)
   })
 
@@ -289,7 +291,7 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
     const antes = await lerDadosAtuais()
     const [registro] = outro.registros.slice(-1)
     if (registro) registro.materiaId = crypto.randomUUID() // aponta para o nada
-    await expect(juntarBackup(outro)).rejects.toThrow('não passou na conferência')
+    await expect(juntarBackup(atual(outro))).rejects.toThrow('não passou na conferência')
     expect(await lerDadosAtuais()).toEqual(antes)
   })
 
@@ -304,10 +306,25 @@ describe('junção com outro aparelho (RN54 a RN59)', () => {
     outro.materias.push(nova)
     await editarMateria(uma.id, { nome: 'Estatística', descricao: '', cor: uma.cor })
     const antes = await lerDadosAtuais()
-    await expect(juntarBackup(outro)).rejects.toThrow(
+    await expect(juntarBackup(atual(outro))).rejects.toThrow(
       `Renomeie neste aparelho a matéria "Estatística`,
     )
     expect(await lerDadosAtuais()).toEqual(antes)
+  })
+
+  it('um backup do formato 1 não apaga os dados novos daqui (RN98)', async () => {
+    const outro = await prepararOutro()
+    const [pf] = await db.objetivos.where('sigla').equals('PF').toArray()
+    await db.objetivos.update(pf?.id ?? '', { dataProva: '2027-04-18', descontoPorErro: 1 })
+    // O outro aparelho renomeou o objetivo depois, sem conhecer a data da prova.
+    const la = outro.objetivos.find((o) => o.id === pf?.id)
+    if (la) Object.assign(la, { nome: 'PF 2027', atualizadoEm: '2099-01-01T00:00:00.000Z' })
+    await juntarBackup({ dados: outro, schemaVersionOriginal: 1 })
+    expect(await db.objetivos.get(pf?.id ?? '')).toMatchObject({
+      nome: 'PF 2027',
+      dataProva: '2027-04-18',
+      descontoPorErro: 1,
+    })
   })
 
   it('a cópia de antes da junção tem nome próprio e pode ser restaurada', async () => {

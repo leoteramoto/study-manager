@@ -1,5 +1,6 @@
 import { useId, useState, type SyntheticEvent } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogClose,
@@ -35,6 +36,7 @@ export function DialogoMateria({ objetivo, materia, corInicial, onFechar }: Prop
   const [nome, setNome] = useState(materia?.nome ?? '')
   const [descricao, setDescricao] = useState(materia?.descricao ?? '')
   const [cor, setCor] = useState(materia?.cor ?? corInicial)
+  const [noMes, setNoMes] = useState(true)
   const [erros, setErros] = useState<Record<string, string>>({})
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
@@ -54,7 +56,7 @@ export function DialogoMateria({ objetivo, materia, corInicial, onFechar }: Prop
     setSalvando(true)
     try {
       if (materia) await editarMateria(materia.id, dados)
-      else await criarMateria(objetivo.id, dados)
+      else await criarMateria(objetivo.id, dados, noMes)
       onFechar()
     } catch (e) {
       setErro(mensagemDeErro(e))
@@ -127,6 +129,18 @@ export function DialogoMateria({ objetivo, materia, corInicial, onFechar }: Prop
           </div>
 
           <SeletorCor valor={cor} onChange={setCor} />
+          {!materia && (
+            <div className="flex items-center gap-3">
+              <Checkbox
+                id={`${id}-mes`}
+                checked={noMes}
+                onCheckedChange={(valor) => {
+                  setNoMes(valor === true)
+                }}
+              />
+              <Label htmlFor={`${id}-mes`}>Estudar neste mês</Label>
+            </div>
+          )}
           {erros.cor && <p className="text-sm text-destructive">{erros.cor}</p>}
 
           {erro && (

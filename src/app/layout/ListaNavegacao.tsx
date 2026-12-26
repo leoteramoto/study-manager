@@ -2,12 +2,7 @@ import { NavLink } from 'react-router'
 import { cn } from '@/lib/utils'
 import { ITENS_NAVEGACAO } from '../navegacao'
 
-interface Props {
-  /** Chamado ao escolher um item (usado para fechar o menu no celular). */
-  aoNavegar?: () => void
-}
-
-export function ListaNavegacao({ aoNavegar }: Props) {
+export function ListaNavegacao() {
   return (
     <nav aria-label="Navegação principal">
       <ul className="flex flex-col gap-1">
@@ -16,7 +11,6 @@ export function ListaNavegacao({ aoNavegar }: Props) {
             <NavLink
               to={rota}
               end={rota === '/'}
-              onClick={aoNavegar}
               className={({ isActive }) =>
                 cn(
                   'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',

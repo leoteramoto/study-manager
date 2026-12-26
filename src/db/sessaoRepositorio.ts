@@ -49,7 +49,7 @@ async function exigirMateriaDoPlano(materiaId: string, banco: BancoStudyManager)
     throw new ErroNegocio(`A matéria ${materia.codigo} está arquivada.`)
   }
   if (!(await banco.planejamento.get(materiaId))) {
-    throw new ErroNegocio(`A matéria ${materia.codigo} não está no planejamento.`)
+    throw new ErroNegocio(`A matéria ${materia.codigo} não está entre as matérias do mês.`)
   }
 }
 

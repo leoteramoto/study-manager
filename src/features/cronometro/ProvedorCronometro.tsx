@@ -322,7 +322,8 @@ export function ProvedorCronometro({ children, fonteTicks, lideranca }: Props) {
             ? undefined
             : transicionar(null, { tipo: 'iniciar', materiaId: id, duracaoMin }, instante).sessao
           setAgora(instante)
-          gravarUltimaDuracao(duracaoMin)
+          // Os minutos vindos do calendário não mudam o campo.
+          if (duracaoMin === Number(minutosTexto)) gravarUltimaDuracao(duracaoMin)
           await executarAcao(
             prevista,
             () => iniciarSessao(id, duracaoMin, instante),

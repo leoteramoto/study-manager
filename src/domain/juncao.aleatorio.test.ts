@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import { type DadosBackup, validarDados } from './backup'
 import { chaveComparacao, gerarCodigo } from './codigo'
 import { juntarDados } from './juncao'
+import { CAMPOS_NOVOS_OBJETIVO } from './migracao'
 
 let semente = 1
 function sortear(limite: number): number {
@@ -22,12 +23,17 @@ let relogio = Date.parse('2026-01-01T00:00:00Z')
 /** O relógio às vezes não anda: também exercita os empates. */
 const agora = () => new Date((relogio += sortear(3) * 1000)).toISOString()
 
+const idsDeArquivo = Array.from({ length: 6 }, novoId)
+
 function vazio(): DadosBackup {
   return {
     objetivos: [],
     materias: [],
     planejamento: [],
     registros: [],
+    topicos: [],
+    marcacoes: [],
+    questoes: [],
     configuracoes: {
       id: 'app',
       metaMensalHoras: null,
@@ -37,7 +43,13 @@ function vazio(): DadosBackup {
       volume: 0.7,
       notificacoesAtivas: false,
       ultimoBackupEm: null,
-      schemaVersion: 1,
+      ritmoEstudo: 'equilibrado',
+      intervalosRevisaoDias: [1, 7, 30],
+      metaDoMes: null,
+      minutosPorDia: null,
+      ajustesDia: [],
+      blocoMinimoMin: 30,
+      schemaVersion: 2,
     },
   }
 }
@@ -59,12 +71,20 @@ function agir(dados: DadosBackup): void {
       (m) => m.id !== id && chaveComparacao(m.codigo) === chaveComparacao(codigo),
     )
 
-  switch (sortear(12)) {
+  switch (sortear(20)) {
     case 0: {
       const sigla = escolher(['PF', 'TRT', 'CF']) ?? 'PF'
       if (dados.objetivos.some((o) => o.sigla === sigla)) break
       const ordem = proxima(dados.objetivos)
-      dados.objetivos.push({ id: novoId(), nome: 'Concurso', sigla, ordem, ativo: true, ...datas })
+      dados.objetivos.push({
+        id: novoId(),
+        nome: 'Concurso',
+        sigla,
+        ordem,
+        ativo: true,
+        ...CAMPOS_NOVOS_OBJETIVO,
+        ...datas,
+      })
       break
     }
     case 1:
@@ -78,6 +98,7 @@ function agir(dados: DadosBackup): void {
         nome,
         codigo,
         descricao: null,
+        bloco: null,
         cor: '#4f46e5',
         ordem: proxima(dados.materias.filter((m) => m.objetivoId === objetivo.id)),
         ativo: true,
@@ -128,6 +149,97 @@ function agir(dados: DadosBackup): void {
         dados.planejamento.push({ materiaId: materia.id, peso: 1, adicionadoEm: instante })
       }
       break
+    case 12:
+    case 13: {
+      if (!materia) break
+      const titulo = escolher(['Crase', 'crase.', 'Atos', 'Poderes', 'Prazos']) ?? 'Crase'
+      const doGrupo = dados.topicos.filter((t) => t.materiaId === materia.id)
+      dados.topicos.push({
+        id: novoId(),
+        materiaId: materia.id,
+        titulo,
+        codigo: null,
+        prioridade: null,
+        ordem: proxima(doGrupo),
+        ativo: true,
+        idsEquivalentes: [],
+        ...datas,
+      })
+      break
+    }
+    case 14: {
+      const topico = escolher(dados.topicos)
+      if (!topico) break
+      // Renomeia, arquiva, muda de matéria ou liga a um id de outro arquivo.
+      const acao = sortear(4)
+      if (acao === 0) topico.titulo = escolher(['Crase', 'Atos', 'Regência']) ?? 'Crase'
+      else if (acao === 1) topico.ativo = !topico.ativo
+      else if (acao === 2 && materia) {
+        topico.materiaId = materia.id
+        for (const q of dados.questoes) if (q.topicoId === topico.id) q.materiaId = materia.id
+      } else {
+        const id = escolher(idsDeArquivo) ?? ''
+        const usado = dados.topicos.some((t) => t.id === id || t.idsEquivalentes.includes(id))
+        if (!usado) topico.idsEquivalentes = [...topico.idsEquivalentes, id].sort()
+      }
+      topico.atualizadoEm = instante
+      break
+    }
+    case 15: {
+      // O mesmo arquivo importado: ids fixos, iguais nos dois aparelhos.
+      const id = escolher(idsDeArquivo) ?? ''
+      const usado = dados.topicos.some((t) => t.id === id || t.idsEquivalentes.includes(id))
+      if (!materia || usado) break
+      dados.topicos.push({
+        id,
+        materiaId: materia.id,
+        titulo: escolher(['Crase', 'Licitações']) ?? 'Crase',
+        codigo: 'A-1',
+        prioridade: 'alta',
+        ordem: proxima(dados.topicos.filter((t) => t.materiaId === materia.id)),
+        ativo: true,
+        idsEquivalentes: [],
+        ...datas,
+      })
+      break
+    }
+    case 16:
+    case 17: {
+      const topico = escolher(dados.topicos)
+      if (!topico) break
+      dados.marcacoes.push({
+        id: novoId(),
+        topicoId: topico.id,
+        tipo: sortear(2) === 0 ? 'teoria' : 'revisao',
+        data: '2026-01-02',
+        excluidoEm: null,
+        ...datas,
+      })
+      break
+    }
+    case 18: {
+      const topico = escolher(dados.topicos.filter((t) => t.materiaId === materia?.id))
+      if (!materia) break
+      dados.questoes.push({
+        id: novoId(),
+        materiaId: materia.id,
+        topicoId: topico?.id ?? null,
+        data: '2026-01-02',
+        certas: 1 + sortear(9),
+        erradas: 0,
+        emBranco: 0,
+        excluidoEm: null,
+        ...datas,
+      })
+      break
+    }
+    case 19: {
+      const linha = escolher([...dados.marcacoes, ...dados.questoes])
+      if (linha?.excluidoEm === null) {
+        Object.assign(linha, { excluidoEm: instante, atualizadoEm: instante })
+      }
+      break
+    }
     default:
       if (!materia) break
       dados.registros.push({
@@ -150,9 +262,10 @@ function agir(dados: DadosBackup): void {
 }
 
 /** Cadastros e registros, sem depender da ordem das linhas nem dos campos. */
-function comum({ objetivos, materias, registros }: DadosBackup): string {
+function comum(dados: DadosBackup): string {
+  const { objetivos, materias, registros, topicos, marcacoes, questoes } = dados
   return JSON.stringify(
-    [objetivos, materias, registros].map((linhas) =>
+    [objetivos, materias, registros, topicos, marcacoes, questoes].map((linhas) =>
       linhas.map((linha) => JSON.stringify(Object.entries(linha).sort())).sort(),
     ),
   )
@@ -165,7 +278,7 @@ it('nunca perde registro, o resultado é válido, repetir não muda nada e os do
     let a = vazio()
     let b = vazio()
     for (let troca = 0; troca < 6; troca++) {
-      for (const dados of [a, b]) for (let vezes = sortear(12); vezes > 0; vezes--) agir(dados)
+      for (const dados of [a, b]) for (let vezes = sortear(20); vezes > 0; vezes--) agir(dados)
 
       const emA = juntarDados(a, b)
       if (!emA.ok) {
@@ -176,8 +289,10 @@ it('nunca perde registro, o resultado é válido, repetir não muda nada e os do
       juncoes++
       const juntos = emA.valor.dados
       expect(validarDados(juntos, contexto).ok).toBe(true)
-      const ids = new Set(juntos.registros.map((r) => r.id))
-      expect([...a.registros, ...b.registros].every((r) => ids.has(r.id))).toBe(true)
+      for (const tabela of ['registros', 'marcacoes', 'questoes'] as const) {
+        const ids = new Set(juntos[tabela].map((r) => r.id))
+        expect([...a[tabela], ...b[tabela]].every((r) => ids.has(r.id))).toBe(true)
+      }
       expect(juntarDados(juntos, b)).toMatchObject({ valor: { resumo: { nadaMuda: true } } })
 
       const emB = juntarDados(b, juntos)

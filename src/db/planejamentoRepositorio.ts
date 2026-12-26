@@ -8,7 +8,7 @@ export async function listarPlanejamento(): Promise<ItemPlanejamento[]> {
 }
 
 /**
- * Define quais matérias estão no planejamento (dialog "Editar planejamento").
+ * Define quais matérias estão no planejamento ("Escolher matérias do mês").
  * Novas entram com peso 1; as que continuam mantêm o peso; as desmarcadas saem.
  * Sair do planejamento não apaga nenhum registro (RN06). Só matérias ativas de
  * objetivos ativos podem entrar (RN04).
@@ -26,7 +26,7 @@ export async function definirPlanejamento(materiaIds: readonly string[]): Promis
       const objetivo = await db.objetivos.get(materia.objetivoId)
       if (!materia.ativo || !objetivo?.ativo) {
         throw new ErroNegocio(
-          `A matéria ${materia.codigo} está arquivada e não pode entrar no planejamento.`,
+          `A matéria ${materia.codigo} está arquivada e não pode entrar nas matérias do mês.`,
         )
       }
     }
@@ -51,7 +51,7 @@ export async function alterarPeso(materiaId: string, peso: number): Promise<numb
   const valido = validarOuFalhar(esquemaPeso, peso)
   const alterados = await db.planejamento.update(materiaId, { peso: valido })
   if (alterados === 0 && !(await db.planejamento.get(materiaId))) {
-    throw new ErroNegocio('Esta matéria não está mais no planejamento.')
+    throw new ErroNegocio('Esta matéria não está mais entre as do mês.')
   }
   return valido
 }

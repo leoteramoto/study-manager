@@ -208,6 +208,10 @@ function Mudancas({ previa }: { previa: ResumoJuncao }) {
     ['Objetivos novos', previa.objetivosNovos],
     ['Matérias novas', previa.materiasNovas],
     ['Objetivos e matérias alterados', previa.cadastrosAlterados],
+    ['Tópicos novos', previa.topicosNovos],
+    ['Teorias e revisões novas', previa.marcacoesNovas],
+    ['Lançamentos de questões novos', previa.questoesNovas],
+    ['Tópicos, revisões e questões alterados', previa.acompanhamentoAlterado],
   ]
   return (
     <>
