@@ -241,6 +241,13 @@ describe('itens e tópicos', () => {
 })
 
 describe('cargos e matérias', () => {
+  it('não trava com uma linha cheia de parênteses', () => {
+    const linha = `D${'(a)'.repeat(60)} fim`
+    const inicio = performance.now()
+    lerConteudo(linhasDeTexto(`CONTEÚDO PROGRAMÁTICO\n${linha}\n${linha}`))
+    expect(performance.now() - inicio).toBeLessThan(1000)
+  })
+
   it('formato numerado: comuns, específicas de cada cargo e sobras', () => {
     const { conteudo } = ler(NUMERADO)
     const cargos = listarCargos(conteudo.materias)

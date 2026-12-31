@@ -63,9 +63,10 @@ interface TituloMateria {
 /** "NOME: 1 …", "Nome. 1. …", "NOME Texto corrido" ou `null`. */
 function tituloNaLinha(texto: string): TituloMateria | null {
   // Seguido da numeração.
-  const numerada = /^(\p{Lu}(?:\([^)]*\)|[^:\d]){2,169}?)\s*([:.–-]?)\s*(?=1\.?(?:\s+\D|$))/u.exec(
-    texto,
-  )
+  const numerada =
+    /^(\p{Lu}(?:\([^)]*\)|\((?![^)]*\))|[^:\d(]){2,169}?)\s*([:.–-]?)\s*(?=1\.?(?:\s+\D|$))/u.exec(
+      texto,
+    )
   if (numerada) {
     const [inteiro, nome = '', separador = ''] = numerada
     const valido = !/[.;]\s/.test(nome) && (emMaiusculas(nome) || /[:.]/.test(separador))
