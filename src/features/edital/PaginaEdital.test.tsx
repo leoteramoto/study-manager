@@ -249,6 +249,17 @@ describe('cadastrar pelo edital', () => {
     expect(lerPdf).toHaveBeenCalledOnce()
   })
 
+  it('avisa dos cargos que o edital cita e que ficaram sem matérias', async () => {
+    vi.mocked(lerPdf).mockResolvedValueOnce(paginas(`CARGO 3: MOTORISTA\n\n${EDITAL}`))
+    const usuario = abrir()
+    await usuario.upload(screen.getByTestId('pdf-edital'), pdf())
+    expect(await screen.findByText(/cita também o cargo 3, mas não achei/)).toBeInTheDocument()
+    await usuario.click(screen.getByRole('button', { name: 'Escolher outro edital' }))
+    vi.mocked(lerPdf).mockResolvedValueOnce(paginas(`CARGOS 3 A 4: MOTORISTA\n\n${EDITAL}`))
+    await usuario.upload(screen.getByTestId('pdf-edital'), pdf())
+    expect(await screen.findByText(/cita também os cargos 3, 4, mas não achei/)).toBeInTheDocument()
+  })
+
   it('duas matérias com o mesmo nome no edital: junta com um clique', async () => {
     const usuario = abrir()
     await colar(

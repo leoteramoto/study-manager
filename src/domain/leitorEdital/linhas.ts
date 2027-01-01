@@ -102,7 +102,12 @@ export function montarLinhas(paginasPdf: readonly (readonly PedacoTexto[])[]): L
   const fora = repetidas(paginas)
   return paginas.flatMap((todas, indice) => {
     const linhas = todas.filter(
-      ({ texto }) => !fora.has(semNumeros(texto)) && !/^\d{1,3}$/.test(texto),
+      ({ texto }) =>
+        !fora.has(semNumeros(texto)) &&
+        !/^\d{1,3}$/.test(texto) &&
+        // Rodapé de um anexo, traço de separação e "º" solto acima da linha.
+        !/P[áa]gina\s+\d+\s+de\s+\d+$/.test(texto) &&
+        !/^(?:_{5,}|[oaºª°](?:\s+[oaºª°])*)$/.test(texto),
     )
     const margem = percentil95(linhas.map((linha) => linha.fim))
     const vaos = linhas.slice(1).map((linha, i) => (linhas[i]?.y ?? 0) - linha.y)
