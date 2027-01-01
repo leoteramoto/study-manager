@@ -168,7 +168,10 @@ describe('listarBackups', () => {
     rede.em(
       'GET',
       `${API}/files`,
-      json({ files: [backupApi('a', '2026-11-20')], nextPageToken: 'pagina2' }),
+      json({
+        files: [{ ...backupApi('a', '2026-11-20'), modifiedTime: '2026-11-20T12:00:00.000Z' }],
+        nextPageToken: 'pagina2',
+      }),
       json({ files: [backupApi('b', '2026-11-22'), { id: 'invalido' }] }),
     )
     const backups = await cliente.listarBackups('pasta1')

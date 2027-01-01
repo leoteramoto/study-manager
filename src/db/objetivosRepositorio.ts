@@ -51,6 +51,7 @@ export async function criarObjetivo(
       ordem: proximaOrdem(todos),
       ativo: true,
       ...CAMPOS_NOVOS_OBJETIVO,
+      idsEquivalentes: [],
       ...dadosConcurso,
       criadoEm: agora,
       atualizadoEm: agora,

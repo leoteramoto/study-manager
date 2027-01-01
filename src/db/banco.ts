@@ -1,8 +1,10 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie'
 import { VERSAO_SCHEMA } from '@/domain/backup'
 import {
+  converterCadastroV3,
   converterConfiguracoes,
   converterConfiguracoesV2,
+  converterConfiguracoesV3,
   converterMateria,
   converterMateriaV2,
   converterObjetivo,
@@ -85,6 +87,15 @@ export function criarBanco(nome = NOME_BANCO): BancoStudyManager {
     .upgrade(async (transacao) => {
       await converterTabela(transacao, 'materias', converterMateriaV2)
       await converterTabela(transacao, 'configuracoes', converterConfiguracoesV2)
+    })
+  // Versão 4: ids equivalentes em objetivos e matérias (RN57). Nenhum índice novo.
+  banco
+    .version(4)
+    .stores({})
+    .upgrade(async (transacao) => {
+      await converterTabela(transacao, 'objetivos', converterCadastroV3)
+      await converterTabela(transacao, 'materias', converterCadastroV3)
+      await converterTabela(transacao, 'configuracoes', converterConfiguracoesV3)
     })
   return banco
 }

@@ -22,14 +22,14 @@ import {
   esquemaBlocoMinimo,
   esquemaMinutosPorDia,
 } from './disponibilidade'
-import { converterDadosV1, converterDadosV2 } from './migracao'
+import { converterDadosV1, converterDadosV2, converterDadosV3 } from './migracao'
 import { dataValida } from './tempo'
 import { esquemaIntervalos, LIMITES_TOPICO, PRIORIDADES } from './topicos'
 
 export const APP_BACKUP = 'study-manager'
 
 /** Versão atual do formato dos dados (igual à versão do schema do banco). */
-export const VERSAO_SCHEMA = 3
+export const VERSAO_SCHEMA = 4
 
 /** Limite conferido antes de ler o arquivo, para não travar a aba. */
 export const TAMANHO_MAXIMO_BACKUP_BYTES = 50 * 1024 * 1024
@@ -89,6 +89,7 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
       dataProva: dataCalendario.nullable(),
       descontoPorErro: esquemaDesconto.nullable(),
       semanasRetaFinal: z.number().int().min(1).max(52).nullable(),
+      idsEquivalentes: z.array(id),
       criadoEm: instante,
       atualizadoEm: instante,
     })
@@ -111,6 +112,7 @@ function criarEsquemaDados({ idsSons, fusoValido }: ContextoBackup) {
     bloco: textoOpcional(TAMANHO_MAXIMO_BLOCO),
     questoesEdital: esquemaQuestoesEdital.nullable(),
     pesoEdital: esquemaPesoGravado.nullable(),
+    idsEquivalentes: z.array(id),
     cor: z.string().regex(/^#[0-9a-f]{6}$/, 'cor inválida'),
     ordem: z.number(),
     ativo: z.boolean(),
@@ -358,6 +360,7 @@ export type Migracao = (dados: unknown) => unknown
 export const MIGRACOES: Readonly<Record<number, Migracao>> = {
   1: converterDadosV1,
   2: converterDadosV2,
+  3: converterDadosV3,
 }
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string }
@@ -419,11 +422,11 @@ export function verificarIntegridade(dados: DadosBackup): string[] {
   const problemas: string[] = []
 
   const tabelas = [
-    ['objetivos', dados.objetivos.map((o) => o.id)],
-    ['matérias', dados.materias.map((m) => m.id)],
+    // Um id equivalente também não pode pertencer a duas linhas (RN57, RN93).
+    ['objetivos', dados.objetivos.flatMap((o) => [o.id, ...o.idsEquivalentes])],
+    ['matérias', dados.materias.flatMap((m) => [m.id, ...m.idsEquivalentes])],
     ['planejamento', dados.planejamento.map((p) => p.materiaId)],
     ['registros', dados.registros.map((r) => r.id)],
-    // Os ids equivalentes também não podem pertencer a dois tópicos (RN93).
     ['tópicos', dados.topicos.flatMap((t) => [t.id, ...t.idsEquivalentes])],
     ['marcações', dados.marcacoes.map((m) => m.id)],
     ['questões', dados.questoes.map((q) => q.id)],

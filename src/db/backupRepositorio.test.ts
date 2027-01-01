@@ -1,13 +1,18 @@
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { criarBanco, db } from './banco'
+import { criarBanco, db, NOME_BANCO } from './banco'
 import {
+  ErroDadosMudaram,
   existeSessaoAtiva,
   gerarBackup,
+  gerarCopiaBancoComFalha,
   gerarCopiaSeguranca,
   juntarBackup,
   lerDadosAtuais,
   MENSAGEM_FALHA_COPIA,
+  MENSAGEM_SEM_ESPACO,
   MENSAGEM_SESSAO_ATIVA,
+  MENSAGEM_TROCA_INTERROMPIDA,
   preverJuncao,
   registrarBackupFeito,
   restaurarBackup,
@@ -195,6 +200,77 @@ describe('restaurarEmBancoNovo (RN36)', () => {
     await restaurarEmBancoNovo((await validarBackup(arquivo.conteudo)).dados)
     expect(db.isOpen()).toBe(true)
     expect((await db.objetivos.toArray()).map((o) => o.sigla).sort()).toEqual(['CF', 'PF'])
+  })
+})
+
+describe('dados que mudam depois da cópia (RN33)', () => {
+  it('registro novo entre a cópia e a restauração: cancela e nada se perde', async () => {
+    await popularDadosDeTeste(AGORA)
+    const { dados } = await validarBackup((await gerarBackup(AGORA)).conteudo)
+    const copia = await gerarCopiaSeguranca(AGORA)
+    const [registro] = await db.registros.toArray()
+    if (!registro) throw new Error('sem registro')
+    await db.registros.add({ ...registro, id: crypto.randomUUID() })
+
+    await expect(restaurarBackup(dados, db, copia.retrato)).rejects.toThrow(ErroDadosMudaram)
+    expect(await db.registros.count()).toBe(9)
+
+    // Com outra cópia, a restauração segue; só a data do backup não conta como mudança.
+    const outra = await gerarCopiaSeguranca(AGORA)
+    await registrarBackupFeito(AGORA.toISOString())
+    await restaurarBackup(dados, db, outra.retrato)
+    expect(await db.registros.count()).toBe(8)
+  })
+})
+
+describe('troca do banco com falha (RN36)', () => {
+  const TEMPORARIO = `${NOME_BANCO}-temporario`
+  const semEspaco = () => {
+    throw new DOMException('Disco cheio', 'QuotaExceededError')
+  }
+
+  async function preparar() {
+    await popularDadosDeTeste(AGORA)
+    return (await validarBackup((await gerarBackup(AGORA)).conteudo)).dados
+  }
+
+  it('sem espaço para gravar: o banco antigo continua com os 8 registros', async () => {
+    const dados = await preparar()
+    const gravar = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(semEspaco)
+    await expect(restaurarEmBancoNovo(dados)).rejects.toThrow(MENSAGEM_SEM_ESPACO)
+    gravar.mockRestore()
+    await db.open()
+    expect(await db.registros.count()).toBe(8)
+  })
+
+  it('o que foi gravado difere do backup: o banco antigo não é tocado', async () => {
+    const dados = await preparar()
+    const repetido = { ...dados, registros: [] }
+    await restaurarBackup(dados)
+    vi.spyOn(JSON, 'stringify').mockReturnValueOnce('diferente')
+    await expect(restaurarEmBancoNovo(repetido)).rejects.toThrow(MENSAGEM_SEM_ESPACO)
+    await db.open()
+    expect(await db.registros.count()).toBe(8)
+  })
+
+  it('falha na troca pede para restaurar de novo; o temporário sempre sai', async () => {
+    const dados = await preparar()
+    vi.spyOn(db, 'delete').mockRejectedValueOnce(new Error('bloqueado'))
+    await expect(restaurarEmBancoNovo(dados)).rejects.toThrow(MENSAGEM_TROCA_INTERROMPIDA)
+    expect(await Dexie.exists(TEMPORARIO)).toBe(false)
+    await restaurarEmBancoNovo(dados)
+    expect(await db.registros.count()).toBe(8)
+    expect(await Dexie.exists(TEMPORARIO)).toBe(false)
+  })
+
+  it('copia o banco que o app não abriu, lendo sem o esquema', async () => {
+    await preparar()
+    db.close()
+    const copia = await gerarCopiaBancoComFalha(AGORA)
+    expect(copia.nome).toMatch(/^study-manager-antes-da-restauracao-/)
+    expect((await validarBackup(copia.conteudo)).dados.registros).toHaveLength(8)
+    await db.delete()
+    await expect(gerarCopiaBancoComFalha(AGORA)).rejects.toThrow(MENSAGEM_FALHA_COPIA)
   })
 })
 

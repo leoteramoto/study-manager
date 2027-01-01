@@ -125,7 +125,14 @@ describe('com o recurso do Drive disponível', () => {
     )
     await escolherArquivo()
     const dialogo = await screen.findByRole('alertdialog')
-    await userEvent.click(within(dialogo).getByRole('button', { name: 'Substituir dados' }))
+    await userEvent.click(
+      within(dialogo).getByRole('button', { name: 'Baixar cópia dos dados atuais' }),
+    )
+    const substituir = within(dialogo).getByRole('button', { name: 'Substituir dados' })
+    await vi.waitFor(() => {
+      expect(substituir).toBeEnabled()
+    })
+    await userEvent.click(substituir)
     await screen.findByText('Backup restaurado')
     await vi.waitFor(async () => {
       expect(await obterEstadoNuvem()).toMatchObject({

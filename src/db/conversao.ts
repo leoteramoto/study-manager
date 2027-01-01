@@ -2,7 +2,7 @@
 import Dexie from 'dexie'
 import { NOME_BANCO, SCHEMA_VERSION } from './banco'
 import { ID_CONFIGURACOES } from './configuracoesRepositorio'
-import { type ArquivoBackup, montarArquivo } from '@/domain/backup'
+import { type ArquivoBackup, montarArquivo, type TipoArquivoBackup } from '@/domain/backup'
 import { criptografiaDisponivel } from '@/lib/criptografia'
 import { FUSO_PADRAO } from '@/lib/fuso'
 
@@ -34,31 +34,68 @@ export async function lerCopiaFormatoAntigo(
     banco.close()
     return null
   }
-  const formato = banco.verno
-  const tabelas = formato === 1 ? TABELAS_V1 : TABELAS_V2
   try {
-    const quantidades = await Promise.all(tabelas.map((tabela) => banco.table(tabela).count()))
+    const quantidades = await Promise.all(
+      tabelasDoFormato(banco.verno).map((tabela) => banco.table(tabela).count()),
+    )
     if (quantidades.every((quantidade) => quantidade === 0)) return null
-    if (!criptografiaDisponivel()) return { arquivo: null }
-    const linhas = await Promise.all(
-      tabelas.map(async (tabela) => [tabela, await banco.table<object>(tabela).toArray()] as const),
-    )
-    const configuracoes = await banco
-      .table<{ fusoHorario?: string }, string>('configuracoes')
-      .get(ID_CONFIGURACOES)
-    if (!configuracoes) return { arquivo: null }
-    const arquivo = await montarArquivo(
-      { ...Object.fromEntries(linhas), configuracoes },
-      formato,
-      agora,
-      configuracoes.fusoHorario ?? FUSO_PADRAO,
-      'antesDaAtualizacao',
-    )
-    return { arquivo }
+    return { arquivo: await montarCopia(banco, agora, 'antesDaAtualizacao') }
   } catch (erro) {
     if (import.meta.env.DEV) console.error('Falha ao copiar os dados do formato anterior', erro)
     return { arquivo: null }
   } finally {
     banco.close()
   }
+}
+
+/**
+ * Lê o banco como está, sem o esquema do app, e devolve a cópia dele no próprio
+ * formato. `null` = não deu para ler tudo. Serve à tela de falha (RN36).
+ */
+export async function lerCopiaSemConverter(
+  nome: string,
+  agora: Date,
+  tipo: TipoArquivoBackup,
+): Promise<ArquivoBackup | null> {
+  const banco = new Dexie(nome)
+  try {
+    if (!(await Dexie.exists(nome))) return null
+    await banco.open()
+    return await montarCopia(banco, agora, tipo)
+  } catch (erro) {
+    if (import.meta.env.DEV) console.error('Falha ao ler o banco com problema', erro)
+    return null
+  } finally {
+    banco.close()
+  }
+}
+
+function tabelasDoFormato(formato: number): readonly string[] {
+  return formato === 1 ? TABELAS_V1 : TABELAS_V2
+}
+
+/** Cópia no formato do banco aberto; `null` sem criptografia ou sem configurações. */
+async function montarCopia(
+  banco: Dexie,
+  agora: Date,
+  tipo: TipoArquivoBackup,
+): Promise<ArquivoBackup | null> {
+  if (!criptografiaDisponivel()) return null
+  const formato = banco.verno
+  const linhas = await Promise.all(
+    tabelasDoFormato(formato).map(
+      async (tabela) => [tabela, await banco.table<object>(tabela).toArray()] as const,
+    ),
+  )
+  const configuracoes = await banco
+    .table<{ fusoHorario?: string }, string>('configuracoes')
+    .get(ID_CONFIGURACOES)
+  if (!configuracoes) return null
+  return montarArquivo(
+    { ...Object.fromEntries(linhas), configuracoes },
+    formato,
+    agora,
+    configuracoes.fusoHorario ?? FUSO_PADRAO,
+    tipo,
+  )
 }

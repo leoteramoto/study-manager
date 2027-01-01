@@ -40,6 +40,7 @@ import {
   normalizarNomeAparelho,
   TAMANHO_MAXIMO_NOME_APARELHO,
   referenciaDoDrive,
+  relogioAdiantado,
   tamanhoNuvemAceito,
   tokenValido,
   ultimoBackupConsiderado,
@@ -552,6 +553,43 @@ describe('referência do Drive (RN45)', () => {
         ESTE_APARELHO.id,
       ),
     ).toBe(40)
+  })
+})
+
+describe('aparelho com a data adiantada', () => {
+  const gravado = (dia: string) => ({ modificadoEm: `${dia}T12:00:00.000Z` })
+  const comRegistros = (registros: number) => ({
+    resumo: { ...RESUMO, registros, registrosExcluidos: 0 },
+  })
+  /** Enviado em 10/11 com o relógio em 2030. */
+  const doFuturo = backup('futuro', '2030-01-01', {
+    ...gravado('2026-11-10'),
+    resumo: { ...RESUMO, registros: 5, exportadoEm: '2030-01-01T12:00:00.000Z' },
+  })
+
+  it('a lista e a referência seguem a gravação do Google, não o dia do arquivo', () => {
+    const atual = backup('atual', '2026-11-23', comRegistros(40))
+    expect(referenciaDoDrive([doFuturo, atual], ESTE_APARELHO.id)).toBe(40)
+    const lidos = interpretarBackupsDaPasta([
+      arquivoBackup('futuro', '2030-01-01', { modifiedTime: '2026-11-10T12:00:00.000Z' }),
+      arquivoBackup('atual', '2026-11-23'),
+    ])
+    expect(lidos.map((b) => b.id)).toEqual(['atual', 'futuro'])
+  })
+
+  it('a limpeza tira o gravado há mais tempo, nunca o de hoje', () => {
+    const lista = [doFuturo, backup('hoje', '2026-11-23'), backup('ontem', '2026-11-22')]
+    expect(backupsParaLixeira(lista, ESTE_APARELHO.id, 2, '2026-11-23').map((b) => b.id)).toEqual([
+      'futuro',
+    ])
+  })
+
+  it('reconhece o relógio adiantado, com uma hora de tolerância', () => {
+    const exportado = (exportadoEm: string) =>
+      backup('a', '2026-11-23', { resumo: { ...RESUMO, exportadoEm } })
+    expect(relogioAdiantado(doFuturo)).toBe(true)
+    expect(relogioAdiantado(exportado('2026-11-23T12:30:00.000Z'))).toBe(false)
+    expect(relogioAdiantado(backup('sem', '2026-11-23'))).toBe(false)
   })
 })
 

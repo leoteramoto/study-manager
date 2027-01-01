@@ -28,6 +28,7 @@ function objetivo(parcial: Partial<Objetivo> = {}): Objetivo {
     ordem: 1,
     ativo: true,
     ...CAMPOS_NOVOS_OBJETIVO,
+    idsEquivalentes: [],
     criadoEm: dia(1),
     atualizadoEm: dia(1),
     ...parcial,
@@ -44,6 +45,7 @@ function materia(parcial: Partial<Materia> = {}): Materia {
     bloco: null,
     questoesEdital: null,
     pesoEdital: null,
+    idsEquivalentes: [],
     cor: '#4f46e5',
     ordem: 1,
     ativo: true,
@@ -97,7 +99,7 @@ function dados(parcial: Partial<DadosBackup> = {}, meta: number | null = 60): Da
       minutosPorDia: null,
       ajustesDia: [],
       blocoMinimoMin: 30,
-      schemaVersion: 3,
+      schemaVersion: 4,
     },
     ...parcial,
   }
@@ -273,7 +275,7 @@ describe('mesmo cadastro criado nos dois aparelhos', () => {
       registros: [registro(2, { materiaId: PORT, objetivoId: uuid(2) })],
     })
     const { dados: juntos, resumo } = juntar(local, outro)
-    expect(juntos.objetivos).toEqual([objetivo()])
+    expect(juntos.objetivos).toEqual([objetivo({ idsEquivalentes: [uuid(2)] })])
     expect(juntos.materias.map((m) => [m.id, m.objetivoId])).toEqual([
       [MAT, PF],
       [uuid(13), PF],
@@ -303,6 +305,64 @@ describe('mesmo cadastro criado nos dois aparelhos', () => {
   it('criados no mesmo instante: a escolha é a mesma nos dois lados', () => {
     const local = dados({ materias: [materia({ id: PORT })], planejamento: [] })
     expect(juntar(local, dados()).dados.materias.map((m) => m.id)).toEqual([MAT])
+  })
+})
+
+describe('depois da união, um aparelho renomeia (RN57)', () => {
+  const daqui = materia({ nome: 'Direito' })
+  const deLa = materia({ id: PORT, nome: 'Direito', criadoEm: dia(2), atualizadoEm: dia(2) })
+  const local = dados({ materias: [daqui], registros: [registro(1)] })
+  const outro = dados({
+    materias: [deLa],
+    planejamento: [{ materiaId: PORT, peso: 2, adicionadoEm: dia(2) }],
+    registros: [registro(2, { materiaId: PORT })],
+  })
+
+  it('a matéria renomeada não volta com o nome antigo na segunda junção', () => {
+    const primeira = juntar(local, outro).dados
+    expect(primeira.materias).toEqual([{ ...daqui, idsEquivalentes: [PORT] }])
+    const renomeada = {
+      ...primeira,
+      materias: primeira.materias.map((m) => ({
+        ...m,
+        nome: 'Direito Penal',
+        codigo: 'Direito Penal-PF',
+        atualizadoEm: dia(5),
+      })),
+    }
+    const estudouMais = {
+      ...outro,
+      registros: [...outro.registros, registro(3, { materiaId: PORT })],
+    }
+    const { dados: juntos, resumo } = juntar(renomeada, estudouMais)
+    expect(juntos.materias.map((m) => [m.id, m.nome])).toEqual([[MAT, 'Direito Penal']])
+    expect(juntos.registros.map((r) => r.materiaId)).toEqual([MAT, MAT, MAT])
+    expect(resumo).toMatchObject({ materiasNovas: 0, registrosNovos: 1 })
+  })
+
+  it('o objetivo também guarda o id do outro aparelho', () => {
+    const comOutroId = dados({
+      objetivos: [objetivo({ id: uuid(2), criadoEm: dia(3) })],
+      materias: [],
+      planejamento: [],
+    })
+    expect(juntar(dados(), comOutroId).dados.objetivos).toEqual([
+      objetivo({ idsEquivalentes: [uuid(2)] }),
+    ])
+  })
+
+  it('as duas no planejamento de um aparelho: fica um item só, o da que ficou', () => {
+    const asDuas = dados({
+      materias: [daqui, { ...deLa, nome: 'Penal', codigo: 'Penal-PF', ordem: 2 }],
+      planejamento: [
+        { materiaId: PORT, peso: 2, adicionadoEm: dia(2) },
+        { materiaId: MAT, peso: 3, adicionadoEm: dia(1) },
+      ],
+    })
+    const unida = dados({ materias: [{ ...daqui, idsEquivalentes: [PORT] }] })
+    expect(juntar(asDuas, unida).dados.planejamento).toEqual([
+      { materiaId: MAT, peso: 3, adicionadoEm: dia(1) },
+    ])
   })
 })
 

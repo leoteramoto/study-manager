@@ -1,6 +1,7 @@
 // Backup e restauração no banco (RN32, RN33, RN36). As regras ficam em
 // `domain/backup`; aqui só se lê e grava o IndexedDB.
-import { db, type BancoStudyManager } from './banco'
+import { db, criarBanco, type BancoStudyManager } from './banco'
+import { lerCopiaSemConverter } from './conversao'
 import { ID_CONFIGURACOES } from './configuracoesRepositorio'
 import { ErroNegocio } from './erros'
 import {
@@ -27,6 +28,23 @@ import { SONS } from '@/lib/sons'
 
 export const MENSAGEM_SESSAO_ATIVA =
   'Há uma sessão do cronômetro em andamento. Encerre ou descarte a sessão antes de restaurar ou juntar um backup.'
+
+export const MENSAGEM_DADOS_MUDARAM =
+  'Os dados deste aparelho mudaram depois da cópia. Nada foi alterado. Baixe outra cópia antes de substituir.'
+
+export const MENSAGEM_SEM_ESPACO =
+  'Não foi possível gravar o backup neste navegador. Seus dados antigos não foram apagados. Libere espaço no aparelho e tente de novo.'
+
+export const MENSAGEM_TROCA_INTERROMPIDA =
+  'A restauração não terminou. Guarde o arquivo do backup e restaure-o de novo.'
+
+/** Os dados mudaram entre a cópia de segurança e a restauração (RN33). */
+export class ErroDadosMudaram extends ErroNegocio {
+  constructor() {
+    super(MENSAGEM_DADOS_MUDARAM)
+    this.name = 'ErroDadosMudaram'
+  }
+}
 
 const CONTEXTO: ContextoBackup = {
   idsSons: SONS.map((som) => som.id),
@@ -150,16 +168,41 @@ export async function existeSessaoAtiva(banco: BancoStudyManager = db): Promise<
 }
 
 /**
+ * Texto que só muda se o conteúdo mudar: as linhas vão em ordem de chave. A data
+ * do último backup fica de fora, porque não é dado do usuário.
+ */
+function retratar(dados: DadosBackup): string {
+  const ordenar = <T>(linhas: readonly T[], chave: (linha: T) => string) =>
+    [...linhas].sort((a, b) => (chave(a) < chave(b) ? -1 : 1))
+  const porId = (linhas: readonly { id: string }[]) => ordenar(linhas, (linha) => linha.id)
+  return JSON.stringify([
+    porId(dados.objetivos),
+    porId(dados.materias),
+    ordenar(dados.planejamento, (item) => item.materiaId),
+    porId(dados.registros),
+    porId(dados.topicos),
+    porId(dados.marcacoes),
+    porId(dados.questoes),
+    { ...dados.configuracoes, ultimoBackupEm: null },
+  ])
+}
+
+/**
  * Substitui todos os dados numa única transação (RN33, passo 9). A sessão do
  * cronômetro é conferida de novo dentro da transação: se outra aba iniciou uma
- * sessão, nada é alterado. Qualquer falha desfaz tudo.
+ * sessão, nada é alterado. Com `retratoDaCopia`, também nada é alterado se os
+ * dados mudaram depois da cópia. Qualquer falha desfaz tudo.
  */
 export async function restaurarBackup(
   dados: DadosBackup,
   banco: BancoStudyManager = db,
+  retratoDaCopia: string | null = null,
 ): Promise<void> {
   await banco.transaction('rw', [...tabelasDoBackup(banco), banco.sessaoAtiva], async () => {
     if ((await banco.sessaoAtiva.count()) > 0) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
+    if (retratoDaCopia !== null && retratar(await lerDadosAtuais(banco)) !== retratoDaCopia) {
+      throw new ErroDadosMudaram()
+    }
     await substituirTudo(dados, banco)
   })
 }
@@ -229,20 +272,54 @@ export async function juntarBackup(
 /**
  * Restauração na tela de falha do banco (RN36): o banco não abre ou está
  * corrompido, então é apagado e recriado antes de receber o backup. Só é
- * chamada depois da confirmação explícita do usuário; não há como fazer
- * backup antes, porque os dados atuais não podem ser lidos.
+ * chamada depois da confirmação explícita do usuário.
+ *
+ * O backup é gravado primeiro num banco temporário e conferido: se não couber
+ * ou não gravar, o banco antigo continua como estava. O IndexedDB não sabe
+ * renomear um banco, por isso os dados são gravados de novo no definitivo.
  */
 export async function restaurarEmBancoNovo(
   dados: DadosBackup,
   banco: BancoStudyManager = db,
 ): Promise<void> {
-  banco.close()
-  await banco.delete()
-  await banco.open()
+  const temporario = criarBanco(`${banco.name}-temporario`)
+  try {
+    try {
+      await temporario.delete() // sobra de uma tentativa interrompida
+      await temporario.open()
+      await gravarConferindo(dados, temporario)
+    } catch (erro) {
+      if (import.meta.env.DEV) console.error('Falha ao gravar o banco temporário', erro)
+      throw new ErroNegocio(MENSAGEM_SEM_ESPACO)
+    }
+    try {
+      banco.close()
+      await banco.delete()
+      await banco.open()
+      await gravarConferindo(dados, banco)
+    } catch (erro) {
+      if (import.meta.env.DEV) console.error('Falha ao trocar o banco', erro)
+      throw new ErroNegocio(MENSAGEM_TROCA_INTERROMPIDA)
+    }
+  } finally {
+    await temporario.delete().catch(() => undefined)
+  }
+}
+
+/** Grava e lê de volta: o que ficou no banco tem de ser igual ao backup. */
+async function gravarConferindo(dados: DadosBackup, banco: BancoStudyManager): Promise<void> {
   await restaurarBackup(dados, banco)
+  if (retratar(await lerDadosAtuais(banco)) !== retratar(dados)) {
+    throw new Error('Os dados gravados são diferentes dos do backup.')
+  }
 }
 
 export const MENSAGEM_FALHA_COPIA = 'Não foi possível copiar os dados atuais.'
+
+/** `retrato`: os dados copiados, para saber depois se algo mudou (RN33). */
+export interface CopiaSeguranca extends ArquivoBackup {
+  retrato: string
+}
 
 /**
  * Cópia dos dados atuais antes de restaurar (RN33, passo 8) ou juntar (RN59). Não passa pela
@@ -252,7 +329,7 @@ export const MENSAGEM_FALHA_COPIA = 'Não foi possível copiar os dados atuais.'
 export async function gerarCopiaSeguranca(
   agora: Date = new Date(),
   tipo: Exclude<TipoArquivoBackup, 'backup'> = 'antesDaRestauracao',
-): Promise<ArquivoBackup> {
+): Promise<CopiaSeguranca> {
   garantirCriptografia()
   let dados: DadosBackup
   try {
@@ -261,5 +338,17 @@ export async function gerarCopiaSeguranca(
     if (import.meta.env.DEV) console.error('Falha ao ler os dados para a cópia', erro)
     throw new ErroNegocio(MENSAGEM_FALHA_COPIA)
   }
-  return montarArquivoBackup(dados, agora, dados.configuracoes.fusoHorario, tipo)
+  const arquivo = await montarArquivoBackup(dados, agora, dados.configuracoes.fusoHorario, tipo)
+  return { ...arquivo, retrato: retratar(dados) }
+}
+
+/**
+ * Cópia na tela de falha (RN36): às vezes o banco não abre no app, mas ainda dá
+ * para ler. Sem retrato: não há o que comparar depois.
+ */
+export async function gerarCopiaBancoComFalha(agora: Date = new Date()): Promise<ArquivoBackup> {
+  garantirCriptografia()
+  const arquivo = await lerCopiaSemConverter(db.name, agora, 'antesDaRestauracao')
+  if (!arquivo) throw new ErroNegocio(MENSAGEM_FALHA_COPIA)
+  return arquivo
 }

@@ -57,6 +57,7 @@ function dadosValidos(): DadosBackup {
         ordem: 1,
         ativo: true,
         ...CAMPOS_NOVOS_OBJETIVO,
+        idsEquivalentes: [],
         criadoEm: T,
         atualizadoEm: T,
       },
@@ -67,6 +68,7 @@ function dadosValidos(): DadosBackup {
         ordem: 2,
         ativo: true,
         ...CAMPOS_NOVOS_OBJETIVO,
+        idsEquivalentes: [],
         criadoEm: T,
         atualizadoEm: T,
       },
@@ -81,6 +83,7 @@ function dadosValidos(): DadosBackup {
         bloco: null,
         questoesEdital: null,
         pesoEdital: null,
+        idsEquivalentes: [],
         cor: '#4f46e5',
         ordem: 1,
         ativo: true,
@@ -96,6 +99,7 @@ function dadosValidos(): DadosBackup {
         bloco: null,
         questoesEdital: null,
         pesoEdital: null,
+        idsEquivalentes: [],
         cor: '#2563eb',
         ordem: 1,
         ativo: true,
@@ -111,6 +115,7 @@ function dadosValidos(): DadosBackup {
         bloco: null,
         questoesEdital: null,
         pesoEdital: null,
+        idsEquivalentes: [],
         cor: '#0891b2',
         ordem: 2,
         ativo: false,
@@ -223,7 +228,7 @@ function dadosValidos(): DadosBackup {
       minutosPorDia: null,
       ajustesDia: [],
       blocoMinimoMin: 30,
-      schemaVersion: 3,
+      schemaVersion: 4,
     },
   }
 }
@@ -669,9 +674,11 @@ describe('formato 2 (Fase 10)', () => {
     const novo = dadosValidos()
     const antigo = {
       objetivos: novo.objetivos.map((o) =>
-        sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal']),
+        sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal', 'idsEquivalentes']),
       ),
-      materias: novo.materias.map((m) => sem(m, ['bloco', 'questoesEdital', 'pesoEdital'])),
+      materias: novo.materias.map((m) =>
+        sem(m, ['bloco', 'questoesEdital', 'pesoEdital', 'idsEquivalentes']),
+      ),
       planejamento: novo.planejamento,
       registros: novo.registros,
       configuracoes: {
@@ -714,6 +721,29 @@ describe('formato 2 (Fase 10)', () => {
     expect(await erroDe(await arquivoCom({ materias: 1 }, { schemaVersion: 2 }))).toMatch(
       /não é um backup válido/,
     )
+  })
+
+  it('converte um backup do formato 3: objetivos e matérias ganham os ids equivalentes (RN57)', async () => {
+    const novo = dadosValidos()
+    const semIds = (linha: object) =>
+      Object.fromEntries(Object.entries(linha).filter(([campo]) => campo !== 'idsEquivalentes'))
+    const antigo = {
+      ...novo,
+      objetivos: novo.objetivos.map(semIds),
+      materias: novo.materias.map(semIds),
+      configuracoes: { ...novo.configuracoes, schemaVersion: 3 },
+    }
+    const resultado = await validarArquivoBackup(
+      await arquivoCom(antigo, { schemaVersion: 3 }),
+      CONTEXTO,
+    )
+    expect(resultado).toMatchObject({ ok: true, valor: { schemaVersionOriginal: 3, dados: novo } })
+    for (const configuracoes of [1, antigo.configuracoes]) {
+      const ruim = { objetivos: 1, configuracoes }
+      expect(await erroDe(await arquivoCom(ruim, { schemaVersion: 3 }))).toMatch(
+        /não é um backup válido/,
+      )
+    }
   })
 
   it('um arquivo do formato 1 malformado é recusado, não quebra a conversão', async () => {

@@ -38,7 +38,7 @@ describe('TelaFalhaBanco (RN36)', () => {
     expect(recarregarPagina).toHaveBeenCalled()
   })
 
-  it('outra falha: restaura num banco recriado, avisando que não há backup prévio', async () => {
+  it('outra falha: restaura num banco recriado, oferecendo antes a cópia do que ainda dá para ler', async () => {
     await popularDadosDeTeste(new Date('2026-11-22T15:00:00.000Z'))
     const backup = await gerarBackup()
     await criarObjetivo({ nome: 'Será apagado', sigla: 'APG' })
@@ -54,11 +54,19 @@ describe('TelaFalhaBanco (RN36)', () => {
       new File([backup.conteudo], 'backup.json', { type: 'application/json' }),
     )
     const dialogo = await screen.findByRole('alertdialog')
-    expect(dialogo).toHaveTextContent('Não é possível fazer backup dos dados atuais antes')
-    await userEvent.click(within(dialogo).getByRole('button', { name: 'Substituir dados' }))
+    expect(dialogo).toHaveTextContent('talvez ainda dê para ler os dados dele')
+    const substituir = within(dialogo).getByRole('button', { name: 'Substituir dados' })
+    expect(substituir).toBeDisabled()
+    await userEvent.click(
+      within(dialogo).getByRole('button', { name: 'Baixar cópia dos dados atuais' }),
+    )
+    await vi.waitFor(() => {
+      expect(substituir).toBeEnabled()
+    })
+    await userEvent.click(substituir)
 
     expect(await screen.findByText('Backup restaurado')).toBeInTheDocument()
-    expect(baixarArquivo).not.toHaveBeenCalled()
+    expect(vi.mocked(baixarArquivo).mock.calls[0]?.[1]).toContain('Será apagado')
     expect((await db.objetivos.toArray()).map((o) => o.sigla).sort()).toEqual(['CF', 'PF'])
   })
 })

@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { MENSAGEM_SESSAO_ATIVA } from '@/db/backupRepositorio'
 import { mensagemDeErro } from '@/db/erros'
-import { type BackupNuvem, backupsParaJuntar } from '@/domain/backupNuvem'
+import { type BackupNuvem, backupsParaJuntar, relogioAdiantado } from '@/domain/backupNuvem'
 import { formatarDataHoraNoFuso } from '@/domain/tempo'
 import { DialogoRestauracao } from '@/features/backup/DialogoRestauracao'
 import { type AcaoBackup, useRestauracao } from '@/features/backup/useRestauracao'
@@ -40,6 +40,10 @@ function nomeDoAparelho(backup: BackupNuvem, aparelhoId: string | null): string 
   const nome = backup.nomeAparelho ?? 'Aparelho sem nome'
   return backup.aparelhoId === aparelhoId ? `${nome} (este aparelho)` : nome
 }
+
+/** O dia do arquivo está errado; a ordem da lista não, porque usa a hora do Google. */
+const TEXTO_RELOGIO_ADIANTADO =
+  'Este aparelho estava com a data adiantada quando enviou. Confira a data e a hora dele.'
 
 const TEXTOS_LISTA = {
   substituir: {
@@ -166,6 +170,9 @@ export function RestaurarDoDrive({ fuso }: Props) {
                       <span className="font-medium break-words">{aparelho}</span>
                       <span>Enviado em {enviadoEm}</span>
                       <span className="text-muted-foreground">{textoResumo(backup)}</span>
+                      {relogioAdiantado(backup) && (
+                        <span className="text-destructive">{TEXTO_RELOGIO_ADIANTADO}</span>
+                      )}
                     </div>
                     <Button
                       size="sm"

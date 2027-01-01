@@ -88,6 +88,7 @@ export async function criarMateria(
       descricao,
       bloco: null,
       ...CAMPOS_EDITAL_MATERIA,
+      idsEquivalentes: [],
       cor,
       ordem: proximaOrdem(todas.filter((m) => m.objetivoId === objetivoId)),
       ativo: true,

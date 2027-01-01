@@ -10,7 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { MENSAGEM_FALHA_COPIA } from '@/db/backupRepositorio'
+import { MENSAGEM_DADOS_MUDARAM, MENSAGEM_FALHA_COPIA } from '@/db/backupRepositorio'
 import { resumirBackup } from '@/domain/backup'
 import type { ResumoJuncao } from '@/domain/juncao'
 import { formatarDataHoraNoFuso } from '@/domain/tempo'
@@ -129,7 +129,7 @@ function Confirmacao({ fluxo, etapa, fuso }: PropsConfirmacao) {
   const juntar = acao === 'juntar'
   const resumo = resumirBackup(etapa.backup)
   const gravando = etapa.tipo === 'gravando'
-  const podeGravar = !normal || copia.situacao === 'baixada' || copia.situacao === 'dispensada'
+  const podeGravar = copia.situacao === 'baixada' || copia.situacao === 'dispensada'
   return (
     <>
       <AlertDialogHeader>
@@ -163,20 +163,19 @@ function Confirmacao({ fluxo, etapa, fuso }: PropsConfirmacao) {
         )}
       </dl>
       {origem === 'drive' && !juntar && <p className="text-sm">{TEXTO_AVISO_DRIVE}</p>}
-      {normal ? (
-        <PassoCopia
-          copia={copia}
-          acao={acao}
-          desabilitado={gravando}
-          onBaixar={() => void fluxo.baixarCopia(acao)}
-          onDispensar={fluxo.dispensarCopia}
-        />
-      ) : (
+      {!normal && (
         <p className="text-sm">
-          Não é possível fazer backup dos dados atuais antes, porque o banco não abre. Eles serão
-          apagados definitivamente.
+          O banco não abriu, mas talvez ainda dê para ler os dados dele. Depois da restauração, o
+          que houver só nele será perdido.
         </p>
       )}
+      <PassoCopia
+        copia={copia}
+        acao={acao}
+        desabilitado={gravando}
+        onBaixar={() => void fluxo.baixarCopia(acao)}
+        onDispensar={fluxo.dispensarCopia}
+      />
       <AlertDialogFooter>
         <AlertDialogCancel disabled={gravando}>Cancelar</AlertDialogCancel>
         <Button
@@ -271,6 +270,11 @@ function PassoCopia({ copia, acao, desabilitado, onBaixar, onDispensar }: PropsP
         <p role="status">
           Cópia baixada: <span className="font-medium break-all">{copia.nome}</span>. Confira se o
           arquivo foi salvo antes de {verbo}.
+        </p>
+      )}
+      {copia.situacao === 'desatualizada' && (
+        <p role="alert" className="text-destructive font-medium">
+          {MENSAGEM_DADOS_MUDARAM}
         </p>
       )}
       {copia.situacao === 'falhou' && (
