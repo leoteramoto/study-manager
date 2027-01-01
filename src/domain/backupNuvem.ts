@@ -22,6 +22,9 @@ export const MIME_BACKUP = 'application/json'
 /** Quantidade de dias mantidos no Drive (RN46). */
 export const DIAS_RETENCAO_NUVEM = 30
 
+/** Diferença aceita entre o relógio do aparelho e o do Google. */
+export const TOLERANCIA_RELOGIO_MS = 60 * 60 * 1000
+
 /** Espera depois do último gatilho automático antes de enviar (RN43). */
 export const ESPERA_AGRUPAMENTO_MS = 5_000
 
@@ -315,8 +318,12 @@ const esquemaResumoNuvem = z
   })
   .refine((resumo) => resumo.registrosExcluidos <= resumo.registros)
 
+/**
+ * Do mais recente para o mais antigo, pela data de gravação do Google. O dia do
+ * arquivo vem do relógio do aparelho, que pode estar adiantado: não serve para
+ * saber qual é o mais recente (RN45, RN46).
+ */
 function compararBackups(a: BackupNuvem, b: BackupNuvem): number {
-  if (a.dia !== b.dia) return a.dia < b.dia ? 1 : -1
   const porModificacao = Date.parse(b.modificadoEm) - Date.parse(a.modificadoEm)
   if (porModificacao !== 0) return porModificacao
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
@@ -324,7 +331,7 @@ function compararBackups(a: BackupNuvem, b: BackupNuvem): number {
 
 /**
  * Backups do app entre os arquivos da pasta, do mais recente para o mais
- * antigo (dia, depois modificação). Arquivos sem a marca do app ou com o dia
+ * antigo (data de gravação do Google). Arquivos sem a marca do app ou com o dia
  * inválido ficam de fora: o app não os mostra nem os apaga.
  */
 export function interpretarBackupsDaPasta(arquivos: readonly ArquivoDrive[]): BackupNuvem[] {
@@ -349,6 +356,16 @@ export function interpretarBackupsDaPasta(arquivos: readonly ArquivoDrive[]): Ba
     })
   }
   return backups.sort(compararBackups)
+}
+
+/**
+ * O aparelho que enviou estava com o relógio adiantado: a hora da exportação
+ * (relógio dele) é posterior à da gravação (relógio do Google).
+ */
+export function relogioAdiantado(backup: BackupNuvem): boolean {
+  if (!backup.resumo) return false
+  const diferenca = Date.parse(backup.resumo.exportadoEm) - Date.parse(backup.modificadoEm)
+  return diferenca > TOLERANCIA_RELOGIO_MS
 }
 
 /**
@@ -380,9 +397,12 @@ export function backupsParaLixeira(
   diaEnviado: string | null = null,
 ): BackupNuvem[] {
   const backups = todos.filter((backup) => backup.aparelhoId === aparelhoId)
-  const todosOsDias = new Set(backups.map((backup) => backup.dia))
-  if (diaEnviado !== null) todosOsDias.add(diaEnviado)
-  const diasMantidos = new Set([...todosOsDias].sort().reverse().slice(0, dias))
+  // Na ordem de gravação: um dia no futuro não toma o lugar dos recentes.
+  const todosOsDias = new Set([
+    ...(diaEnviado === null ? [] : [diaEnviado]),
+    ...[...backups].sort(compararBackups).map((backup) => backup.dia),
+  ])
+  const diasMantidos = new Set([...todosOsDias].slice(0, dias))
   return backups.filter((backup) => !diasMantidos.has(backup.dia))
 }
 

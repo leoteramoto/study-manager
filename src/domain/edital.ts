@@ -274,6 +274,7 @@ export function planejarImportacao(
   } else {
     objetivo = {
       ...CAMPOS_NOVOS_OBJETIVO,
+      idsEquivalentes: [],
       id: novoId(),
       nome,
       sigla,
@@ -317,6 +318,7 @@ export function planejarImportacao(
         descricao: doArquivo.descricao,
         bloco: doArquivo.bloco,
         questoesEdital: doArquivo.questoes,
+        idsEquivalentes: [],
         pesoEdital: doArquivo.peso,
         cor: corPadrao(total++),
         ordem: proxima++,

@@ -127,6 +127,15 @@ describe('lista dos backups do Drive', () => {
     expect(itens[0]).toHaveTextContent(/Enviado em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}/)
   })
 
+  it('avisa quando o aparelho que enviou estava com a data adiantada', async () => {
+    const { destino } = await montar()
+    semear(destino, '2099-01-01', conteudoValido)
+    semear(destino, '2020-01-01', conteudoValido)
+    const itens = within(await abrirLista()).getAllByRole('listitem')
+    const avisos = itens.map((item) => item.textContent.includes('data adiantada'))
+    expect(avisos.filter(Boolean)).toHaveLength(1)
+  })
+
   it('singular e plural no resumo ("1 objetivo", "0 registros")', async () => {
     const { destino } = await montar()
     destino.semear(

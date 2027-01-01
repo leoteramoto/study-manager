@@ -19,8 +19,12 @@ async function linhasV1() {
   const sem = (linha: object, campos: string[]) =>
     Object.fromEntries(Object.entries(linha).filter(([campo]) => !campos.includes(campo)))
   return {
-    objetivos: objetivos.map((o) => sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal'])),
-    materias: materias.map((m) => sem(m, ['bloco', 'questoesEdital', 'pesoEdital'])),
+    objetivos: objetivos.map((o) =>
+      sem(o, ['dataProva', 'descontoPorErro', 'semanasRetaFinal', 'idsEquivalentes']),
+    ),
+    materias: materias.map((m) =>
+      sem(m, ['bloco', 'questoesEdital', 'pesoEdital', 'idsEquivalentes']),
+    ),
     planejamento,
     registros,
     configuracoes: [
@@ -154,12 +158,17 @@ describe('conversão do banco para o formato atual', () => {
   })
 })
 
-describe('banco no formato 2 (RN97, RN113)', () => {
-  /** Banco como a entrega 1 da Fase 10 o deixava. */
-  async function criarBancoV2() {
-    const { materias, configuracoes, ...linhas } = await lerComoV3()
+describe('banco nos formatos 2 e 3 (RN57, RN97, RN113)', () => {
+  const sem = (linhas: readonly object[], campos: readonly string[]) =>
+    linhas.map((linha) =>
+      Object.fromEntries(Object.entries(linha).filter(([campo]) => !campos.includes(campo))),
+    )
+
+  /** Banco como as versões anteriores o deixavam: o índice é o mesmo nos dois formatos. */
+  async function criarBancoAntigo(formato: 2 | 3) {
+    const { objetivos, materias, configuracoes, ...linhas } = await lerComoAtual()
     const antigo = new Dexie(NOME)
-    antigo.version(2).stores({
+    antigo.version(formato).stores({
       objetivos: 'id, &sigla, ordem',
       materias: 'id, &codigo, objetivoId, [objetivoId+ordem]',
       planejamento: 'materiaId',
@@ -174,22 +183,14 @@ describe('banco no formato 2 (RN97, RN113)', () => {
     for (const [tabela, conteudo] of Object.entries(linhas)) {
       await antigo.table(tabela).bulkAdd(conteudo)
     }
-    await antigo
-      .table('materias')
-      .bulkAdd(
-        materias.map((m) =>
-          Object.fromEntries(
-            Object.entries(m).filter(
-              ([campo]) => !['questoesEdital', 'pesoEdital'].includes(campo),
-            ),
-          ),
-        ),
-      )
-    await antigo.table('configuracoes').add({ ...configuracoes, schemaVersion: 2 })
+    const campos = ['idsEquivalentes', ...(formato === 2 ? ['questoesEdital', 'pesoEdital'] : [])]
+    await antigo.table('objetivos').bulkAdd(sem(objetivos, ['idsEquivalentes']))
+    await antigo.table('materias').bulkAdd(sem(materias, campos))
+    await antigo.table('configuracoes').add({ ...configuracoes, schemaVersion: formato })
     antigo.close()
   }
 
-  async function lerComoV3() {
+  async function lerComoAtual() {
     await db.open()
     await garantirConfiguracoesPadrao()
     await popularDadosDeTeste(AGORA)
@@ -218,16 +219,19 @@ describe('banco no formato 2 (RN97, RN113)', () => {
     return lerDadosAtuais()
   }
 
-  it('a cópia sai no formato 2, com tópicos e marcações, e a conversão não muda mais nada', async () => {
-    await criarBancoV2()
-    const esperado = await lerDadosAtuais()
-    const copia = await lerCopiaFormatoAntigo(NOME, AGORA)
-    const lido = await validarBackup(copia?.arquivo?.conteudo ?? '')
-    expect(lido.schemaVersionOriginal).toBe(2)
-    expect(lido.dados.marcacoes).toEqual(esperado.marcacoes)
-    const novo = criarBanco(NOME)
-    await novo.open()
-    expect(await lerDadosAtuais(novo)).toEqual(esperado)
-    novo.close()
-  })
+  it.each([2, 3] as const)(
+    'a cópia sai no formato %i, com tópicos e marcações, e a conversão não muda mais nada',
+    async (formato) => {
+      await criarBancoAntigo(formato)
+      const esperado = await lerDadosAtuais()
+      const copia = await lerCopiaFormatoAntigo(NOME, AGORA)
+      const lido = await validarBackup(copia?.arquivo?.conteudo ?? '')
+      expect(lido.schemaVersionOriginal).toBe(formato)
+      expect(lido.dados.marcacoes).toEqual(esperado.marcacoes)
+      const novo = criarBanco(NOME)
+      await novo.open()
+      expect(await lerDadosAtuais(novo)).toEqual(esperado)
+      novo.close()
+    },
+  )
 })

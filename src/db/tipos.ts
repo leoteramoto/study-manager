@@ -17,6 +17,8 @@ export interface Objetivo {
   descontoPorErro: number | null
   /** Semanas antes da prova só para revisão e questões (RN82). */
   semanasRetaFinal: number | null
+  /** Outros ids do mesmo objetivo, criados em outros aparelhos (RN57). */
+  idsEquivalentes: string[]
   criadoEm: string
   atualizadoEm: string
 }
@@ -38,6 +40,8 @@ export interface Materia {
   cor: string
   ordem: number
   ativo: boolean
+  /** Outros ids da mesma matéria, criados em outros aparelhos (RN57). */
+  idsEquivalentes: string[]
   criadoEm: string
   atualizadoEm: string
 }

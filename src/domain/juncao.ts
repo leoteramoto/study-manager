@@ -7,7 +7,8 @@
 // - juntar A com B e B com A dá os mesmos objetivos, matérias e registros.
 import type { DadosBackup, Resultado } from './backup'
 import { chaveComparacao } from './codigo'
-import { unificarTopicos } from './juncaoTopicos'
+import { chaveTitulo } from './topicos'
+import { porCriacao, unificar } from './unificacao'
 
 type Objetivo = DadosBackup['objetivos'][number]
 type Materia = DadosBackup['materias'][number]
@@ -110,56 +111,8 @@ function unir<T extends { id: string }>(
 }
 
 // ---------------------------------------------------------------------------
-// Unificação de cadastros criados nos dois aparelhos (RN57)
+// Ordem e conflito dos cadastros
 // ---------------------------------------------------------------------------
-
-interface Unificacao {
-  /** Id que sai → id que fica. */
-  mapa: Map<string, string>
-  /** Grupo que não pode ser unificado com segurança. */
-  conflito: string[] | null
-}
-
-/**
- * Linhas com a mesma chave viram uma só: fica a criada primeiro. Só é seguro
- * se cada uma existe num aparelho apenas; se um dos lados conhece as duas,
- * elas são cadastros diferentes que acabaram com o mesmo nome.
- */
-function unificar<T extends { id: string; criadoEm: string }>(
-  linhas: Map<string, T>,
-  chave: (linha: T) => string,
-  lados: readonly ReadonlySet<string>[],
-): Unificacao {
-  const grupos = new Map<string, T[]>()
-  for (const linha of linhas.values()) {
-    const grupo = grupos.get(chave(linha))
-    if (grupo) grupo.push(linha)
-    else grupos.set(chave(linha), [linha])
-  }
-  const mapa = new Map<string, string>()
-  for (const grupo of grupos.values()) {
-    if (grupo.length === 1) continue
-    if (lados.some((ids) => grupo.filter((linha) => ids.has(linha.id)).length > 1)) {
-      return { mapa, conflito: grupo.map((linha) => linha.id) }
-    }
-    const [fica, ...saem] = [...grupo].sort(porCriacao)
-    if (!fica) continue
-    for (const sai of saem) {
-      mapa.set(sai.id, fica.id)
-      linhas.delete(sai.id)
-    }
-  }
-  return { mapa, conflito: null }
-}
-
-function porCriacao(
-  a: { id: string; criadoEm: string },
-  b: { id: string; criadoEm: string },
-): number {
-  const diferenca = Date.parse(a.criadoEm) - Date.parse(b.criadoEm)
-  if (diferenca !== 0) return diferenca
-  return a.id < b.id ? -1 : 1
-}
 
 /**
  * Cadastros criados em aparelhos diferentes podem ter a mesma `ordem`, e
@@ -178,10 +131,6 @@ function separarOrdens<T extends { id: string; ordem: number; criadoEm: string }
       anterior = ordem
       return ordem === linha.ordem ? linha : { ...linha, ordem }
     })
-}
-
-function ids(linhas: readonly { id: string }[]): Set<string> {
-  return new Set(linhas.map((linha) => linha.id))
 }
 
 function mensagemConflito(
@@ -204,23 +153,29 @@ function mensagemConflito(
 export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<ResultadoJuncao> {
   // Objetivos: a sigla é imutável, então a mesma sigla com ids diferentes só
   // acontece quando ela foi criada nos dois aparelhos.
+  const ladosObjetivos = [local.objetivos, outro.objetivos]
   const objetivos = unir<Objetivo>(local.objetivos, outro.objetivos, cadastroMaisRecente)
-  const mapaObjetivos = unificar(objetivos, (o) => chaveComparacao(o.sigla), []).mapa
+  const mapaObjetivos = unificar(
+    objetivos,
+    ladosObjetivos,
+    (o) => chaveComparacao(o.sigla),
+    'unificar',
+  ).mapa
 
   // Matérias, já apontando para o objetivo que ficou.
   const comObjetivoFinal = (materia: Materia): Materia => {
     const objetivoId = mapaObjetivos.get(materia.objetivoId)
     return objetivoId ? { ...materia, objetivoId } : materia
   }
-  const materias = unir<Materia>(
-    local.materias.map(comObjetivoFinal),
-    outro.materias.map(comObjetivoFinal),
-    cadastroMaisRecente,
+  const materiasLocais = local.materias.map(comObjetivoFinal)
+  const materiasOutras = outro.materias.map(comObjetivoFinal)
+  const materias = unir<Materia>(materiasLocais, materiasOutras, cadastroMaisRecente)
+  const { mapa: mapaMaterias, conflito } = unificar(
+    materias,
+    [materiasLocais, materiasOutras],
+    (m) => chaveComparacao(m.codigo),
+    'recusar',
   )
-  const { mapa: mapaMaterias, conflito } = unificar(materias, (m) => chaveComparacao(m.codigo), [
-    ids(local.materias),
-    ids(outro.materias),
-  ])
   if (conflito) return { ok: false, erro: mensagemConflito(conflito, materias, local) }
 
   // Objetivo arquivado: as matérias dele também ficam arquivadas (RN04).
@@ -259,7 +214,12 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
   const topicosLocais = local.topicos.map(comMateriaDoTopico)
   const topicosOutros = outro.topicos.map(comMateriaDoTopico)
   const topicos = unir<Topico>(topicosLocais, topicosOutros, cadastroMaisRecente)
-  const mapaTopicos = unificarTopicos(topicos, [topicosLocais, topicosOutros])
+  const { mapa: mapaTopicos } = unificar(
+    topicos,
+    [topicosLocais, topicosOutros],
+    (t) => `${t.materiaId}|${chaveTitulo(t.titulo)}`,
+    'manter',
+  )
   const topicosFinais = materiasFinais.flatMap((materia) =>
     separarOrdens([...topicos.values()].filter((topico) => topico.materiaId === materia.id)),
   )
@@ -290,11 +250,19 @@ export function juntarDados(local: DadosBackup, outro: DadosBackup): Resultado<R
     ).values(),
   ]
 
-  // Planejamento e meta: os deste aparelho; vazios, vêm do outro (RN58).
-  const aproveitar = (itens: DadosBackup['planejamento']) =>
-    itens
-      .map((item) => ({ ...item, materiaId: mapaMaterias.get(item.materiaId) ?? item.materiaId }))
-      .filter((item) => materias.get(item.materiaId)?.ativo === true)
+  // Planejamento e meta: os deste aparelho; vazios, vêm do outro (RN58). Duas
+  // matérias que viraram uma ficam com um item só: o da matéria que ficou.
+  const aproveitar = (itens: DadosBackup['planejamento']) => {
+    const porMateria = new Map<string, DadosBackup['planejamento'][number]>()
+    for (const item of itens) {
+      const materiaId = mapaMaterias.get(item.materiaId) ?? item.materiaId
+      if (materias.get(materiaId)?.ativo !== true) continue
+      if (materiaId === item.materiaId || !porMateria.has(materiaId)) {
+        porMateria.set(materiaId, { ...item, materiaId })
+      }
+    }
+    return [...porMateria.values()]
+  }
   const daqui = aproveitar(local.planejamento)
   const planejamento = daqui.length > 0 ? daqui : aproveitar(outro.planejamento)
   const metaTrazida = local.configuracoes.metaMensalHoras === null

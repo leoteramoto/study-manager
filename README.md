@@ -227,7 +227,7 @@ O Playwright sobe **três builds**. O normal, sem `VITE_GOOGLE_CLIENT_ID` (a var
 
 Quando sai uma versão nova, o cabeçalho mostra **Nova versão disponível** e o botão **Atualizar**. O app nunca recarrega sozinho, e o botão fica desabilitado enquanto houver uma sessão do cronômetro.
 
-**Atualização para os formatos 2 (Fase 10) e 3 (Fase 11) dos dados:** na primeira abertura depois da atualização, o app pede para baixar uma cópia dos dados no formato antigo e só então converte. Guarde esse arquivo: é com ele que a versão anterior do app volta a funcionar, porque ela não abre dados já convertidos. Atualize todos os aparelhos antes de juntar os dados deles.
+**Atualização para os formatos 2 (Fase 10), 3 (Fase 11) e 4 dos dados:** na primeira abertura depois da atualização, o app pede para baixar uma cópia dos dados no formato antigo e só então converte. Guarde esse arquivo: é com ele que a versão anterior do app volta a funcionar, porque ela não abre dados já convertidos. Atualize todos os aparelhos antes de juntar os dados deles.
 
 ## Estrutura
 
@@ -313,7 +313,7 @@ Os dados ficam só no navegador. **Faça backups com frequência**: se o navegad
 1. A restauração fica bloqueada enquanto houver uma sessão do cronômetro, em qualquer aba.
 2. O arquivo é conferido antes de qualquer alteração: tamanho (até 50 MB), formato, checksum SHA-256 (um arquivo alterado é recusado), versão e integridade dos dados (matérias, objetivos e registros que apontam uns para os outros, siglas e códigos únicos).
 3. O app mostra um resumo (data do backup e quantidade de objetivos, matérias e registros) e pede confirmação: **isto substituirá todos os dados atuais**.
-4. Antes de substituir, clique em **Baixar cópia dos dados atuais**: o app baixa `study-manager-antes-da-restauracao-AAAA-MM-DD-HHmm.json`, no mesmo formato de um backup (também pode ser restaurado). **Substituir dados** só fica disponível depois disso. Se os dados atuais não puderem ser lidos, o app avisa e só deixa seguir com a confirmação **Seguir sem cópia**.
+4. Antes de substituir, clique em **Baixar cópia dos dados atuais**: o app baixa `study-manager-antes-da-restauracao-AAAA-MM-DD-HHmm.json`, no mesmo formato de um backup (também pode ser restaurado). **Substituir dados** só fica disponível depois disso. Se os dados atuais não puderem ser lidos, o app avisa e só deixa seguir com a confirmação **Seguir sem cópia**. Se algum estudo for lançado depois da cópia, por exemplo em outra aba, nada é substituído e o app pede outra cópia.
 5. Os dados são substituídos de uma vez só. Se algo falhar, nada é alterado.
 6. Depois do sucesso, clique em **Recarregar**. O app não recarrega sozinho, para não interromper o download da cópia. **As outras abas abertas recarregam sozinhas**, para não ficarem com dados antigos na tela.
 
@@ -321,7 +321,7 @@ Os dados ficam só no navegador. **Faça backups com frequência**: se o navegad
 
 **Falha do banco:** se o banco do navegador não abrir, o app mostra uma tela de erro em vez de uma tela branca:
 
-- **Banco corrompido ou que não abre:** **Tentar novamente** ou **Restaurar de um backup**. Nesse caso não dá para fazer backup dos dados atuais antes, porque eles não podem ser lidos. O banco é apagado e recriado com o backup, só depois da sua confirmação.
+- **Banco corrompido ou que não abre:** **Tentar novamente** ou **Restaurar de um backup**. Antes, clique em **Baixar cópia dos dados atuais**: às vezes o banco não abre, mas ainda dá para ler. Se a cópia falhar, o app pergunta se você quer seguir sem ela. O backup é gravado e conferido à parte antes: se não couber no aparelho, nada é apagado. O banco é apagado e recriado com o backup, só depois da sua confirmação.
   - Essa tela restaura **só a partir de um arquivo**: sem o banco, a seção do Google Drive não abre. Se os seus backups estão no Drive, baixe antes o arquivo pelo site do Google Drive:
     1. Abra [drive.google.com](https://drive.google.com) com a conta conectada ao app e entre na pasta **Study Manager**.
     2. Os arquivos se chamam `study-manager-backup-AAAA-MM-DD.json`, um por dia. Clique com o botão direito no mais recente e escolha **Fazer download**.
@@ -340,7 +340,7 @@ O app só pede o escopo `drive.file`: ele enxerga apenas a pasta e os arquivos q
 
 - Se o envio ficar pendente sem autorização do Google nesta aba (por exemplo, depois de reabrir o app), o cabeçalho mostra **Reconectar Google Drive**.
 - Se os dados deste navegador tiverem menos registros que o último backup no Drive (por exemplo, num navegador novo), o envio automático é suspenso para não sobrescrever o backup bom, e o cabeçalho mostra **Backup no Drive suspenso**. Nesse caso, restaure o backup do Drive ou, se for mesmo o que você quer, use **Fazer backup agora** e confirme.
-- **Restaurar do Google Drive** lista os backups da pasta, do mais recente para o mais antigo, com a data do envio e o resumo gravado no Drive (informação ainda não conferida). O backup escolhido passa pela mesma restauração do arquivo: conferência completa, resumo do arquivo conferido, cópia dos dados atuais antes de substituir e **Recarregar**. Com o Drive conectado, o próximo envio substitui o backup de hoje deste aparelho no Drive pelos dados restaurados.
+- **Restaurar do Google Drive** lista os backups da pasta, do mais recente para o mais antigo, com a data do envio e o resumo gravado no Drive (informação ainda não conferida). O backup escolhido passa pela mesma restauração do arquivo: conferência completa, resumo do arquivo conferido, cópia dos dados atuais antes de substituir e **Recarregar**. Com o Drive conectado, o próximo envio substitui o backup de hoje deste aparelho no Drive pelos dados restaurados. Se um aparelho enviou com a data adiantada, a lista avisa.
 - O lembrete de backup considera também o último envio ao Drive.
 - **Usa mais de um aparelho?** Veja [Juntar dados de dois aparelhos](#juntar-dados-de-dois-aparelhos). Cada aparelho tem o próprio arquivo no Drive e nunca altera o do outro.
 - **Quando envia:** ao confirmar uma sessão do cronômetro; ao lançar, editar ou excluir um estudo (inclusive registro do cronômetro); em **Conectar** e em **Fazer backup agora**. Ações seguidas são agrupadas: o envio sai 5 s depois da última. Mudanças de matérias, calendário e configurações vão no próximo envio. Há **um arquivo por dia e por aparelho** (`study-manager-backup-AAAA-MM-DD-casa.json`), sobrescrito ao longo do dia; ficam os 30 dias mais recentes de cada aparelho, e os mais antigos vão para a lixeira do Drive.
@@ -362,7 +362,7 @@ O app não sincroniza sozinho, mas soma os estudos de dois aparelhos (por exempl
 
 Sem o Drive, use **Exportar backup** em um e **Backup → Juntar com um backup** no outro.
 
-- Nenhum registro se perde, e juntar de novo não duplica nada. Um registro excluído em um aparelho sai do outro também.
+- Nenhum registro se perde, e juntar de novo não duplica nada. Um registro excluído em um aparelho sai do outro também. Uma matéria que existia nos dois aparelhos continua uma só, mesmo que você mude o nome dela depois.
 - Se algo foi editado nos dois, vale a alteração mais recente. O mesmo objetivo ou matéria criado nos dois vira um só.
 - A meta, as matérias do mês e as horas do calendário continuam as deste aparelho; o que estiver vazio vem do backup. Fuso, som e notificações nunca mudam.
 - Um estudo lançado à mão nos dois aparelhos conta duas vezes: exclua um deles.

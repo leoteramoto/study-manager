@@ -49,7 +49,7 @@ describe('SecaoBackup: exportar (RN32)', () => {
     })
     const [nome, conteudo] = vi.mocked(baixarArquivo).mock.calls[0] ?? []
     expect(nome).toMatch(/^study-manager-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
-    expect(JSON.parse(conteudo ?? '')).toMatchObject({ app: 'study-manager', schemaVersion: 3 })
+    expect(JSON.parse(conteudo ?? '')).toMatchObject({ app: 'study-manager', schemaVersion: 4 })
     await waitFor(async () => {
       expect((await obterConfiguracoes())?.ultimoBackupEm).not.toBeNull()
     })
@@ -141,6 +141,33 @@ describe('SecaoBackup: restaurar (RN33)', () => {
     expect(substituir).toBeEnabled()
     await userEvent.click(substituir)
     expect(await screen.findByRole('alertdialog', { name: 'Backup restaurado' })).toBeVisible()
+  })
+
+  it('dados que mudam depois da cópia: nada é substituído e a tela pede outra cópia', async () => {
+    const backup = await gerarBackup(AGORA)
+    render(<SecaoBackup />)
+    await screen.findByRole('button', { name: 'Exportar backup' })
+    await escolher(arquivoDeBackup(backup.conteudo))
+    const dialogo = await screen.findByRole('alertdialog')
+    const substituir = within(dialogo).getByRole('button', { name: 'Substituir dados' })
+    const baixar = within(dialogo).getByRole('button', { name: 'Baixar cópia dos dados atuais' })
+    await userEvent.click(baixar)
+    await waitFor(() => {
+      expect(substituir).toBeEnabled()
+    })
+    await criarObjetivo({ nome: 'Lançado em outra aba', sigla: 'NOV' })
+    await userEvent.click(substituir)
+    expect(await within(dialogo).findByRole('alert')).toHaveTextContent('Nada foi alterado')
+    expect(substituir).toBeDisabled()
+    expect(await db.objetivos.count()).toBe(3)
+
+    await userEvent.click(baixar)
+    await waitFor(() => {
+      expect(substituir).toBeEnabled()
+    })
+    await userEvent.click(substituir)
+    expect(await screen.findByRole('alertdialog', { name: 'Backup restaurado' })).toBeVisible()
+    expect(await db.objetivos.count()).toBe(2)
   })
 
   it('a cópia sai mesmo com dados atuais que a validação recusaria', async () => {

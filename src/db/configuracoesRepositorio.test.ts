@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe('schema v3', () => {
   it('cria todas as tabelas da especificação', () => {
-    expect(db.verno).toBe(3)
+    expect(db.verno).toBe(4)
     expect(db.tables.map((t) => t.name).sort()).toEqual([
       'configuracoes',
       'marcacoes',

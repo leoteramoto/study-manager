@@ -74,7 +74,7 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
   await irParaConfiguracoes(page)
   const backup = await exportar(page)
   expect(backup.nome).toMatch(/^study-manager-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/)
-  expect(JSON.parse(backup.conteudo)).toMatchObject({ app: 'study-manager', schemaVersion: 3 })
+  expect(JSON.parse(backup.conteudo)).toMatchObject({ app: 'study-manager', schemaVersion: 4 })
   await expect(lembrete).toBeHidden()
   await expect(page.getByTestId('ultimo-backup')).not.toContainText('nenhum backup')
 
@@ -154,11 +154,11 @@ test('RF09: exportar e restaurar reproduz os dados; outra aba recarrega; arquivo
 test('RN36: banco gravado por versão mais nova mostra só "Recarregar"', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('heading', { level: 1, name: 'Hoje' })).toBeVisible()
-  // Simula uma versão futura do app: o IndexedDB passa para a versão 40.
+  // Simula uma versão futura do app: o IndexedDB passa para a versão 50.
   await page.evaluate(
     () =>
       new Promise<void>((resolver, rejeitar) => {
-        const pedido = indexedDB.open('study-manager', 40)
+        const pedido = indexedDB.open('study-manager', 50)
         pedido.onsuccess = () => {
           pedido.result.close()
           resolver()
@@ -190,4 +190,53 @@ test('RN36: banco que não abre mostra "Tentar novamente" e "Restaurar de um bac
   ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Restaurar de um backup' })).toBeVisible()
+})
+
+test('RN36: o banco que o app não abre é copiado antes, e o backup entra num banco novo', async ({
+  page,
+}) => {
+  await page.goto('./#/materias')
+  await criarObjetivo(page, 'Polícia Federal', 'PF')
+  await irParaConfiguracoes(page)
+  const backup = await exportar(page)
+  await page.getByRole('link', { name: 'Matérias' }).first().click()
+  await criarObjetivo(page, 'Carreira Fiscal', 'CF')
+
+  // O banco só deixa de abrir com o esquema do app; sem ele, ainda dá para ler.
+  await page.addInitScript(() => {
+    const abrir: IDBFactory['open'] = Reflect.get(IDBFactory.prototype, 'open')
+    const apagar: IDBFactory['deleteDatabase'] = Reflect.get(IDBFactory.prototype, 'deleteDatabase')
+    IDBFactory.prototype.open = function (nome: string, versao?: number) {
+      const apagado = sessionStorage.getItem('apagado') !== null
+      if (nome === 'study-manager' && versao !== undefined && !apagado) {
+        throw new DOMException('Banco corrompido', 'UnknownError')
+      }
+      return versao === undefined ? abrir.call(this, nome) : abrir.call(this, nome, versao)
+    }
+    IDBFactory.prototype.deleteDatabase = function (nome: string) {
+      if (nome === 'study-manager') sessionStorage.setItem('apagado', 'sim')
+      return apagar.call(this, nome)
+    }
+  })
+  await page.reload()
+  await escolherArquivo(page, backup.conteudo)
+  const confirmacao = page.getByRole('alertdialog', { name: 'Restaurar este backup?' })
+  const substituir = confirmacao.getByRole('button', { name: 'Substituir dados' })
+  await expect(substituir).toBeDisabled()
+  const download = page.waitForEvent('download')
+  await confirmacao.getByRole('button', { name: 'Baixar cópia dos dados atuais' }).click()
+  const copia = JSON.parse(await readFile(await (await download).path(), 'utf8')) as {
+    dados: { objetivos: unknown[] }
+  }
+  expect(copia.dados.objetivos).toHaveLength(2)
+  await substituir.click()
+  await page.getByRole('button', { name: 'Recarregar' }).click()
+
+  await page.goto('./#/materias')
+  await expect(objetivo(page, 'Polícia Federal')).toBeVisible()
+  await expect(objetivo(page, 'Carreira Fiscal')).toBeHidden()
+  const bancos = await page.evaluate(async () =>
+    (await indexedDB.databases()).map((banco) => banco.name),
+  )
+  expect(bancos).not.toContain('study-manager-temporario')
 })

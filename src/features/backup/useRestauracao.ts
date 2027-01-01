@@ -5,7 +5,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useState } from 'react'
 import {
+  ErroDadosMudaram,
   existeSessaoAtiva,
+  gerarCopiaBancoComFalha,
   gerarCopiaSeguranca,
   juntarBackup,
   MENSAGEM_SESSAO_ATIVA,
@@ -41,8 +43,8 @@ interface Escolha {
 /**
  * `normal`: Configurações; exige não haver sessão e que o usuário baixe a
  * cópia dos dados atuais antes de substituir (RN33).
- * `bancoComFalha`: tela de falha do banco (RN36); apaga e recria o banco,
- * sem cópia prévia, porque os dados atuais não podem ser lidos.
+ * `bancoComFalha`: tela de falha do banco (RN36); tenta copiar o que ainda dá
+ * para ler, depois apaga e recria o banco.
  */
 export type ModoRestauracao = 'normal' | 'bancoComFalha'
 
@@ -56,7 +58,10 @@ export type EtapaRestauracao =
 export type CopiaRestauracao =
   | { situacao: 'pendente' }
   | { situacao: 'copiando' }
-  | { situacao: 'baixada'; nome: string }
+  /** `retrato`: os dados copiados; `null` na tela de falha do banco. */
+  | { situacao: 'baixada'; nome: string; retrato: string | null }
+  /** Algo mudou depois da cópia: é preciso baixar outra. */
+  | { situacao: 'desatualizada' }
   | { situacao: 'falhou' }
   /** O usuário confirmou, uma segunda vez, seguir sem cópia. */
   | { situacao: 'dispensada' }
@@ -91,24 +96,35 @@ export function useRestauracao(modo: ModoRestauracao) {
   )
 
   // Passo 8: a cópia é baixada por um clique próprio, antes de substituir.
-  const baixarCopia = useCallback(async (acao: AcaoBackup) => {
-    setCopia({ situacao: 'copiando' })
-    try {
-      const arquivo = await gerarCopiaSeguranca(
-        new Date(),
-        acao === 'juntar' ? 'antesDaJuncao' : 'antesDaRestauracao',
-      )
-      baixarArquivo(arquivo.nome, arquivo.conteudo)
-      setCopia({ situacao: 'baixada', nome: arquivo.nome })
-    } catch {
-      setCopia({ situacao: 'falhou' })
-    }
-  }, [])
+  const baixarCopia = useCallback(
+    async (acao: AcaoBackup) => {
+      setCopia({ situacao: 'copiando' })
+      try {
+        if (!normal) {
+          const { nome, conteudo } = await gerarCopiaBancoComFalha()
+          baixarArquivo(nome, conteudo)
+          setCopia({ situacao: 'baixada', nome, retrato: null })
+          return
+        }
+        const { nome, conteudo, retrato } = await gerarCopiaSeguranca(
+          new Date(),
+          acao === 'juntar' ? 'antesDaJuncao' : 'antesDaRestauracao',
+        )
+        baixarArquivo(nome, conteudo)
+        setCopia({ situacao: 'baixada', nome, retrato })
+      } catch {
+        setCopia({ situacao: 'falhou' })
+      }
+    },
+    [normal],
+  )
 
   const confirmar = useCallback(
     async ({ backup, origem, acao, previa }: Escolha) => {
       setEtapa({ tipo: 'gravando', backup, origem, acao, previa })
       let totalRegistros = backup.dados.registros.length
+      let dadosMudaram = false as boolean
+      const retrato = copia.situacao === 'baixada' ? copia.retrato : null
       const ok = await executar(async () => {
         if (!normal) {
           await restaurarEmBancoNovo(backup.dados)
@@ -117,8 +133,21 @@ export function useRestauracao(modo: ModoRestauracao) {
         if (await existeSessaoAtiva()) throw new ErroNegocio(MENSAGEM_SESSAO_ATIVA)
         // Passo 9: tudo numa transação só.
         if (acao === 'juntar') ({ totalRegistros } = await juntarBackup(backup))
-        else await restaurarBackup(backup.dados)
+        else {
+          try {
+            await restaurarBackup(backup.dados, undefined, retrato)
+          } catch (falha) {
+            if (!(falha instanceof ErroDadosMudaram)) throw falha
+            dadosMudaram = true
+          }
+        }
       })
+      if (dadosMudaram) {
+        // Volta à confirmação, que pede outra cópia.
+        setCopia({ situacao: 'desatualizada' })
+        setEtapa({ tipo: 'confirmar', backup, origem, acao, previa })
+        return
+      }
       if (!ok) {
         setEtapa({ tipo: 'ocioso' })
         return
@@ -142,7 +171,7 @@ export function useRestauracao(modo: ModoRestauracao) {
       }
       setEtapa({ tipo: 'concluido', acao })
     },
-    [executar, normal, disponivel, orquestrador],
+    [executar, normal, copia, disponivel, orquestrador],
   )
 
   return {
